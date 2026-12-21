@@ -6,7 +6,7 @@ requires-python = ">=3.11,<3.15"
 dependencies = ["numpy", "scipy", "matplotlib", "cocotb"]
 
 [dependency-groups]
-dev = ["pytest", "ruff"]
+dev = ["pytest", "ruff", "tornado"]  # tornado: matplotlib's WebAgg (browser) backend
 
 [build-system]
 requires = ["hatchling"]

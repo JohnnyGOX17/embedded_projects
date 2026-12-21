@@ -93,6 +93,9 @@ PLOT=1 just test-hdl <block>  # ...and open time/frequency plots of what the tes
 just plot <block>             # replay the last run's plots without re-simulating
 ```
 
+> [!TIP]
+> **Plotting over SSH:** with no display, plots are served at `http://localhost:8988` on the remote machine instead of opening windows. Forward the port from your laptop (`ssh -L 8988:localhost:8988 <host>`, or `LocalForward 8988 localhost:8988` under that host in `~/.ssh/config`) and open the URL there. Press Ctrl-C in the terminal to continue: `just plot <block>` shows every parameter set on one page and needs one Ctrl-C; `PLOT=1 just test-hdl <block>` needs one per set, hides the URL (pytest captures it), and `just` then reports SIGINT even when the tests passed.
+
 Each block follows the pattern:
 - `python/src/dsplib/<block>.py` is a bit-exact model; `python/tests/test_<block>_model.py` checks it against ideal math (the `_model` suffix keeps it from clashing with the `cocotb` test module name).
 - `hdl/<block>/test_<block>.py` holds the `@cocotb.test()` coroutines (not named `test_*`, so pytest skips them) and one pytest function that calls `dsplib.sim.run(block, parameters, tag)` per parameter set. Each set builds into `build/<block>/<tag>/`, and the cocotb tests read the parameters back with `sim.dut_params()`.

@@ -7,6 +7,8 @@ plotted after the sim when PLOT=1 (never in CI), or replayed later without re-si
     python -m dsplib.plot build/nco            # or: just plot nco
 
 Figures use a clean, print-ready style; the toolbar's save button defaults to vector PDF.
+With no display (e.g. over SSH) they are served at http://localhost:8988 instead (forward the
+port: ssh -L 8988:localhost:8988 <host>); Ctrl-C there to continue. pytest hides that URL.
 """
 
 import json
@@ -117,6 +119,12 @@ def show(paths) -> None:
     import matplotlib.pyplot as plt
     from matplotlib.ticker import EngFormatter, MaxNLocator
 
+    if sys.platform == "linux" and not any(
+        os.environ.get(v) for v in ("DISPLAY", "WAYLAND_DISPLAY", "MPLBACKEND")
+    ):
+        plt.switch_backend("webagg")  # no screen: serve figures to a browser instead
+        mpl.rcParams["webagg.open_in_browser"] = False  # may pick a terminal browser
+
     with mpl.rc_context({**STYLE, "axes.prop_cycle": mpl.cycler(color=COLORS)}):
         for path in paths:
             d = np.load(path)
@@ -183,6 +191,7 @@ def show(paths) -> None:
                 ax_t.xaxis.set_major_formatter(EngFormatter(unit="s"))
                 ax_f.xaxis.set_major_formatter(EngFormatter(unit="Hz"))
         plt.show()
+        plt.close("all")  # WebAgg keeps figures; don't re-serve them next time
 
 
 if __name__ == "__main__":
