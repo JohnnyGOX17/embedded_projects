@@ -1,16 +1,16 @@
 """Vivado synthesis checks for one block (local only; Vivado's settings64.sh sourced first):
 
-    just synth nco                     # every [[config]] in hdl/nco/synth.toml
+    just synth nco                     # every [[config]] in hdl/dsp/nco/synth.toml
     just synth nco --tag dither1       # one config
     just synth nco --synth-only        # skip place & route (faster, optimistic timing)
     just synth nco --part xc7a15tcpg236-1   # another part than synth.toml's
     just synth-check                   # no Vivado: which block READMEs are out of date
 
-hdl/<block>/synth.toml gives the target clock and parameter sets, each with expected
+hdl/.../<block>/synth.toml gives the target clock and parameter sets, each with expected
 primitive counts. For each config, scripts/vivado/synth.tcl runs a non-project,
 out-of-context synth + place & route on the PLUTO's Zynq-7010 into build/<block>/synth/<tag>/.
 The results are checked against the expectations and, when a full run of every config passes,
-written into the generated section of hdl/<block>/README.md. That section records a hash of
+written into the generated section of hdl/.../<block>/README.md. That section records a hash of
 the block's sources, so `--check` can flag stale results without Vivado.
 
 synth.toml keys (top level, any of which a [[config]] may override; `expect` merges):
@@ -330,7 +330,7 @@ def readme_hash(block: str) -> str | None:
 def stale() -> list[tuple[str, str]]:
     """(block, reason) for every block with a synth.toml whose README results are not current."""
     out = []
-    for toml in sorted((REPO / "hdl").glob("*/synth.toml")):
+    for toml in sorted((REPO / "hdl").glob("**/synth.toml")):
         block = toml.parent.name
         recorded = readme_hash(block)
         if recorded is None:
@@ -400,7 +400,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         prog="python -m dsplib.synth", description=__doc__.split("\n")[0]
     )
-    ap.add_argument("block", nargs="?", help="block name (directory under hdl/)")
+    ap.add_argument("block", nargs="?", help="block name, e.g. nco")
     ap.add_argument("--tag", action="append", help="only this config (repeatable)")
     ap.add_argument("--synth-only", action="store_true", help="skip place & route")
     ap.add_argument("--part", help="override synth.toml's part (README not updated)")
@@ -417,7 +417,7 @@ def main(argv=None) -> int:
         if not args.block:
             ap.error("block is required (or use --check)")
         return 0 if run(args.block, args.tag, args.synth_only, args.part) else 1
-    except SynthError as e:
+    except (SynthError, FileNotFoundError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
 

@@ -33,18 +33,23 @@ lint:
 test-py *args:
     uv run pytest python/tests {{ args }}
 
-# Run HDL testbenches, all or one block (`just test-hdl nco`); PLOT=1 opens capture plots
+# Run HDL testbenches: all, one family (`just test-hdl dsp`) or one block (`just test-hdl nco`); PLOT=1 opens capture plots
 test-hdl *args:
     #!/usr/bin/env bash
     set -eu -- {{ args }}
-    dir=hdl; if [[ $# -gt 0 && $1 != -* ]]; then dir=hdl/$1; shift; fi
+    dir=hdl
+    if [[ $# -gt 0 && $1 != -* ]]; then  # a block (nco) or a family (dsp), at any depth under hdl/
+        dir=$(find hdl -type d -name "$1" -print -quit)
+        [[ -n $dir ]] || { echo "no block or family named $1 under hdl/" >&2; exit 1; }
+        shift
+    fi
     uv run pytest "$dir" "$@"
 
 # Replay a block's saved captures without re-simulating
 plot block:
     uv run python -m dsplib.plot build/{{ block }}
 
-# Vivado synth + place & route of one block vs hdl/<block>/synth.toml (local; Vivado from .env VIVADO_SETTINGS)
+# Vivado synth + place & route of one block vs its synth.toml (hdl/.../<block>/) (local; Vivado from .env VIVADO_SETTINGS)
 synth block *args:
     scripts/with-vivado.sh uv run python -m dsplib.synth {{ block }} {{ args }}
 

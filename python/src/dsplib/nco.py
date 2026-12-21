@@ -1,4 +1,4 @@
-"""Numerically Controlled Oscillator (NCO) model, bit-exact with hdl/nco/nco.sv.
+"""Numerically Controlled Oscillator (NCO) model, bit-exact with hdl/dsp/nco/nco.sv.
 
 A phase accumulator drives a quarter-wave sine table: the top 2 bits of the truncated
 phase select the quadrant, which mirrors the table address and/or negates its output.

@@ -180,10 +180,10 @@ def test_readme_section_and_update(tmp_path):
 def test_stale_tracks_sources(tmp_path, monkeypatch):
     monkeypatch.setattr(blocks, "REPO", tmp_path)
     monkeypatch.setattr(synth, "REPO", tmp_path)
-    d = tmp_path / "hdl" / "foo"
+    d = tmp_path / "hdl" / "fam" / "foo"  # blocks may sit in a family dir
     d.mkdir(parents=True)
     (d / "foo.sv").write_text("module foo; endmodule\n")
-    (d / "files.f").write_text("# sources\nhdl/foo/foo.sv  // the block\n")
+    (d / "files.f").write_text("# sources\nhdl/fam/foo/foo.sv  // the block\n")
     (d / "synth.toml").write_text("period_ns = 4.0\n")
     assert synth.sources("foo") == [d / "foo.sv"]
     assert synth.stale() == [("foo", "no synthesis results in README.md")]

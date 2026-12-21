@@ -29,4 +29,4 @@ just vivado vivado build/cmod_a7/base/base.xpr   # open the project in the GUI
 
 ## Designs
 
-- **`base`**: the [NCO](../../hdl/nco/README.md) at 1 Hz from the 12 MHz clock. `sin_out` and `cos_out` each drive a first-order delta-sigma modulator onto `led[0]` and `led[1]`, so the two LEDs fade in and out a quarter period apart. The RGB LED is held off.
+- **`base`**: the [NCO](../../hdl/dsp/nco/README.md) at 1 Hz from the 12 MHz clock. `sin_out` and `cos_out` each drive a first-order delta-sigma modulator onto `led[0]` and `led[1]`, so the two LEDs fade in and out a quarter period apart. The RGB LED is held off.

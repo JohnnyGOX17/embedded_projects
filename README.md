@@ -29,12 +29,13 @@ embedded_projects/
 │   └── tests/               # pure-Python model tests (no HDL)
 ├── hdl/
 │   ├── common/              # shared packages, primitives, utility modules
-│   └── <block>/             # any reusable block: DSP (nco, fir) or not (uart, spi, axis_fifo)
-│       ├── <block>.sv
-│       ├── files.f          # filelist, shared by Verilator, cocotb and Vivado
-│       ├── test_<block>.py  # cocotb test, imports dsplib
-│       ├── synth.toml       # Vivado target clock, parameter sets, expected primitive counts
-│       └── README.md        # algorithm (math), dataflow (mermaid), interface, synth results
+│   └── <family>/            # a family of blocks: dsp/ (nco, fir), later e.g. io/ (uart, spi)
+│       └── <block>/         # any reusable block; names are unique across families
+│           ├── <block>.sv
+│           ├── files.f          # filelist, shared by Verilator, cocotb and Vivado
+│           ├── test_<block>.py  # cocotb test, imports dsplib
+│           ├── synth.toml       # Vivado target clock, parameter sets, expected primitive counts
+│           └── README.md        # algorithm (math), dataflow (mermaid), interface, synth results
 ├── rust/                    # one crate per SW kernel or driver (rust/fir/, rust/nco/, ...)
 ├── scripts/vivado/          # synth.tcl: non-project, out-of-context synth + place & route
 ├── boards/<board>/          # one dev kit each: <board>.just recipes, base FPGA designs, constraints, boot, OS
@@ -49,8 +50,8 @@ embedded_projects/
 In this way:
 - `uv sync`, `cargo build` and `just` all work from the repo root with no extra config. The Cargo workspace and `rust-toolchain.toml` pin Rust, and `uv` pins Python.
 - HDL tests live beside the HDL as the SV, `files.f`, cocotb test and `synth.toml` sit in one directory. The Python model stays in `dsplib` because the testbench, notebooks and `apps/` all reuse it.
-- One Vivado entry point as `just synth <block>` reads `hdl/<block>/synth.toml`, runs the shared Tcl once per parameter set and writes the results into the block's README, so every block has the same calling convention (also what Claude Code uses). Note Vivado is local only, CI runs the Verilator/cocotb, pytest and cargo jobs. `just synth` is a manual step, run when a block's HDL changes; `just synth-check` (no Vivado) catches READMEs whose results are older than the HDL.
-- Block discovery via `just test-hdl` globbing `hdl/*/files.f`, so adding a block needs no registration.
+- One Vivado entry point as `just synth <block>` reads the block's `synth.toml`, runs the shared Tcl once per parameter set and writes the results into the block's README, so every block has the same calling convention (also what Claude Code uses). Note Vivado is local only, CI runs the Verilator/cocotb, pytest and cargo jobs. `just synth` is a manual step, run when a block's HDL changes; `just synth-check` (no Vivado) catches READMEs whose results are older than the HDL.
+- Block discovery by finding `hdl/**/<block>/files.f`, so adding a block (or a family directory) needs no registration; blocks are named without their family (`just test-hdl nco`, `build/nco/`), and `just test-hdl dsp` runs a whole family.
 - A new board is a directory `boards/<board>/` with a `<board>.just` and one `mod <board> 'boards/<board>/<board>.just'` line in the root justfile; its recipes are then `just <board> <recipe>`, and `just <board>` lists them.
 
 ## Prerequisites
@@ -98,25 +99,25 @@ just plot <block>             # replay the last run's plots without re-simulatin
 
 Each block follows the pattern:
 - `python/src/dsplib/<block>.py` is a bit-exact model; `python/tests/test_<block>_model.py` checks it against ideal math (the `_model` suffix keeps it from clashing with the `cocotb` test module name).
-- `hdl/<block>/test_<block>.py` holds the `@cocotb.test()` coroutines (not named `test_*`, so pytest skips them) and one pytest function that calls `dsplib.sim.run(block, parameters, tag)` per parameter set. Each set builds into `build/<block>/<tag>/`, and the cocotb tests read the parameters back with `sim.dut_params()`.
+- `hdl/<family>/<block>/test_<block>.py` holds the `@cocotb.test()` coroutines (not named `test_*`, so pytest skips them) and one pytest function that calls `dsplib.sim.run(block, parameters, tag)` per parameter set. Each set builds into `build/<block>/<tag>/`, and the cocotb tests read the parameters back with `sim.dut_params()`.
 - Testbenches compare DUT output bit-exactly against the model, check timing (latency, gaps), and check quality metrics where they apply (e.g. SFDR via `dsplib.spectral`) against limits from theory.
 - Call `dsplib.plot.save_capture(name, x, **meta)` *before* asserting, so a failing run still leaves something to plot. With `PLOT=1` the plots open after the sim, including on failure, though they never open when `CI` is set.
-- `hdl/<block>/synth.toml` lists the Vivado parameter sets and the primitives each should map to (see [Synthesis](#synthesis)).
-- `hdl/<block>/README.md` documents the block: the algorithm in GitHub math (`` $`...`$ `` inline, ```` ```math ```` blocks), a ```` ```mermaid ```` dataflow diagram, the parameter/port interface, what the tests check, and the intended FPGA mapping, followed by the generated synthesis results. [`hdl/nco/README.md`](hdl/nco/README.md) is the reference.
+- `hdl/<family>/<block>/synth.toml` lists the Vivado parameter sets and the primitives each should map to (see [Synthesis](#synthesis)).
+- `hdl/<family>/<block>/README.md` documents the block: the algorithm in GitHub math (`` $`...`$ `` inline, ```` ```math ```` blocks), a ```` ```mermaid ```` dataflow diagram, the parameter/port interface, what the tests check, and the intended FPGA mapping, followed by the generated synthesis results. [`hdl/dsp/nco/README.md`](hdl/dsp/nco/README.md) is the reference.
 
 ## Synthesis
 
 Vivado checks that a block maps to the intended primitives (DSP48s fully pipelined, ROMs in BRAM with output registers, ...), how much of the target part (default the PLUTO's Zynq-7010, else `part` in `synth.toml`) it uses, and whether it closes timing. This is local only, and needs Vivado set up (see [Prerequisites](#prerequisites)).
 
 ```
-just synth <block>                  # every config in hdl/<block>/synth.toml; updates hdl/<block>/README.md
+just synth <block>                  # every config in the block's synth.toml; updates its README.md
 just synth <block> --tag <tag>      # one config (README not updated)
 just synth <block> --synth-only     # skip place & route: faster, optimistic timing (README not updated)
 just synth <block> --part <part>    # another part, e.g. xc7a15tcpg236-1 for the CMOD A7 (README not updated)
 just synth-check                    # no Vivado: list blocks whose README results are older than their HDL
 ```
 
-- For each `[[config]]`, [`scripts/vivado/synth.tcl`](scripts/vivado/synth.tcl) runs a non-project, out-of-context synth + place & route of `hdl/<block>/files.f` with that config's parameters into `build/<block>/synth/<tag>/`. That directory gets utilization/timing/DRC reports, `vivado.log`, a `result.json` and `post_route.dcp`; open the checkpoint with `vivado build/<block>/synth/<tag>/post_route.dcp` to inspect the netlist or placement.
+- For each `[[config]]`, [`scripts/vivado/synth.tcl`](scripts/vivado/synth.tcl) runs a non-project, out-of-context synth + place & route of the block's `files.f` with that config's parameters into `build/<block>/synth/<tag>/`. That directory gets utilization/timing/DRC reports, `vivado.log`, a `result.json` and `post_route.dcp`; open the checkpoint with `vivado build/<block>/synth/<tag>/post_route.dcp` to inspect the netlist or placement.
 - [`dsplib.synth`](python/src/dsplib/synth.py) checks each result:
   - every `expect` entry: an uppercase primitive (`DSP48E1 = 2`, `RAMB18E1 = 1`) or a utilization group (`lut`, `lutram`, `ff`, `bram`, `dsp`), given as an exact count or `{ min, max }`
   - timing met at `period_ns`

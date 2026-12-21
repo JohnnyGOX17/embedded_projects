@@ -1,10 +1,10 @@
-"""Build and run a block's cocotb tests on Verilator. Shared by every hdl/<block>/test_<block>.py:
+"""Build and run a block's cocotb tests on Verilator. Shared by every hdl/.../<block>/test_<block>.py:
 
     @pytest.mark.parametrize("dither", [0, 1])
     def test_nco(dither):
         sim.run("nco", parameters=dict(DITHER=dither), tag=f"dither{dither}")
 
-Sources come from hdl/<block>/files.f (paths relative to the repo root). Each parameter set
+Sources come from the block's files.f (paths relative to the repo root). Each parameter set
 builds into build/<block>/<tag>/, which also holds that run's results and plot captures.
 """
 
