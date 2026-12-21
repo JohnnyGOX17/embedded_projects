@@ -29,12 +29,12 @@ Vectoring (`VECTORING=1`) rotates $`v`$ onto the $`+x`$ axis, adding the angle i
 ```math
 x_{out} = \sqrt{x_{in}^2 + y_{in}^2},
 \qquad y_{out} \approx 0,
-\qquad z_{out} = z_{in} + \frac{2^P}{2\pi}\,\operatorname{atan2}(y_{in}, x_{in}) \bmod 2^P
+\qquad z_{out} = z_{in} + \frac{2^P}{2\pi}\,\mathrm{atan2}(y_{in}, x_{in}) \bmod 2^P
 ```
 
 This converts rectangular to polar: the magnitude and phase of an I/Q sample, or (with $`z_{in}`$ held at 0) a phase detector.
 
-**Micro-rotations.** A rotation by $`\alpha_i = \operatorname{atan}(2^{-i})`$ has $`\tan\alpha_i = 2^{-i}`$, so after factoring out $`\cos\alpha_i`$ it needs only shifts and adds. Stage $`i`$ rotates by $`d_i\,\alpha_i`$, where $`d_i = \pm 1`$:
+**Micro-rotations.** A rotation by $`\alpha_i = \arctan(2^{-i})`$ has $`\tan\alpha_i = 2^{-i}`$, so after factoring out $`\cos\alpha_i`$ it needs only shifts and adds. Stage $`i`$ rotates by $`d_i\,\alpha_i`$, where $`d_i = \pm 1`$:
 
 ```math
 \begin{aligned}
@@ -44,12 +44,12 @@ z_{i+1} &= z_i - d_i\, \alpha_i
 \end{aligned}
 \qquad
 d_i = \begin{cases}
-\operatorname{sign}(z_i) & \text{rotation: drive } z \to 0 \\
--\operatorname{sign}(y_i) & \text{vectoring: drive } y \to 0
+\mathrm{sign}(z_i) & \text{rotation: drive } z \to 0 \\
+-\mathrm{sign}(y_i) & \text{vectoring: drive } y \to 0
 \end{cases}
 ```
 
-with $`\operatorname{sign}(0) = +1`$. Each stage also stretches the vector by $`1/\cos\alpha_i = \sqrt{1 + 2^{-2i}}`$, whatever the direction, so after $`N`$ stages the gain is a constant:
+with $`\mathrm{sign}(0) = +1`$. Each stage also stretches the vector by $`1/\cos\alpha_i = \sqrt{1 + 2^{-2i}}`$, whatever the direction, so after $`N`$ stages the gain is a constant:
 
 ```math
 K_N = \prod_{i=0}^{N-1} \sqrt{1 + 2^{-2i}} \;\longrightarrow\; 1.6467602581\ldots
@@ -65,7 +65,7 @@ K_N = \prod_{i=0}^{N-1} \sqrt{1 + 2^{-2i}} \;\longrightarrow\; 1.6467602581\ldot
 **Gain compensation.** The last stages multiply by a constant rounded to $`W + 1`$ fraction bits:
 
 ```math
-C = \operatorname{round}\!\left(\frac{2^{W+1}}{K_N}\right)
+C = \mathrm{round}\!\left(\frac{2^{W+1}}{K_N}\right)
 ```
 
 That is 79594 for the defaults, an 18-bit signed operand, so each multiply is one DSP48.
@@ -84,7 +84,7 @@ so they fit in $`W + 1`$ bits for every input, including $`(-2^{W-1}, -2^{W-1})`
 ```math
 |e_{x}|,\ |e_{y}|,\ |e_{|v|}| \;\le\; \tfrac12 + N\sqrt2\, 2^{-G} + |v| \left( K_N\, 2^{-(W+2)} + \epsilon_\theta \right),
 \qquad
-\epsilon_\theta = \operatorname{atan}\!\left(2^{-(N-1)}\right) + \frac{N\pi}{2^P}
+\epsilon_\theta = \arctan\!\left(2^{-(N-1)}\right) + \frac{N\pi}{2^P}
 ```
 
 ```math
@@ -131,7 +131,7 @@ flowchart LR
 | `valid` | out | 1 | High exactly $`N + 4`$ cycles after each `en` | same |
 | `x_out` | out | $`W + 1`$ | Signed rotated $`x`$ | Magnitude $`\lvert v \rvert`$ (never negative) |
 | `y_out` | out | $`W + 1`$ | Signed rotated $`y`$ | Residual, $`\approx 0`$ |
-| `z_out` | out | $`P`$ | Residual angle, $`\approx 0`$ | $`z_{in} + \operatorname{atan2}(y_{in}, x_{in})`$ |
+| `z_out` | out | $`P`$ | Residual angle, $`\approx 0`$ | $`z_{in} + \mathrm{atan2}(y_{in}, x_{in})`$ |
 
 Throughput is one sample per clock. Unused outputs cost nothing: leave `y_out` unconnected in vectoring mode and Vivado removes its DSP48, and likewise for `z_out` in rotation mode. The angle of $`(0, 0)`$ is undefined: vectoring gives magnitude 0 and a meaningless angle ($`z_{in}`$ + 99.88°, every stage turning the same way).
 
