@@ -1,0 +1,22 @@
+# Vivado out-of-context synth + place & route for `just synth uart`; results go into README.md.
+# Schema: python/src/dsplib/synth.py. Part defaults to xc7z010clg225-1 (ADALM PLUTO).
+clock = "clk"
+period_ns = 4.0 # 250 MHz, the same target as the DSP blocks
+
+# Frame formats as in test_uart.py, at 115200 baud from a 250 MHz clock (2170 clocks/bit).
+# Counters and shift registers only: no block RAM or DSP48. LUT/FF ceilings are ~20% over the
+# Vivado 2025.1 baseline, to absorb tool-version drift.
+[expect]
+RAMB18E1 = 0
+RAMB36E1 = 0
+DSP48E1 = 0
+
+[[config]]
+tag = "8n1"
+parameters = { CLK_FREQ_HZ = 250000000, BAUD = 115200, DATA_W = 8, PARITY = 0, STOP_BITS = 1 }
+expect = { lut = { max = 56 }, ff = { max = 82 } }
+
+[[config]]
+tag = "7e2"
+parameters = { CLK_FREQ_HZ = 250000000, BAUD = 115200, DATA_W = 7, PARITY = 2, STOP_BITS = 2 }
+expect = { lut = { max = 60 }, ff = { max = 82 } }

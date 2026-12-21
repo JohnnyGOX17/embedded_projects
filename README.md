@@ -29,7 +29,7 @@ embedded_projects/
 │   └── tests/               # pure-Python model tests (no HDL)
 ├── hdl/
 │   ├── common/              # shared packages, primitives, utility modules
-│   └── <family>/            # a family of blocks: dsp/ (nco, fir), later e.g. io/ (uart, spi)
+│   └── <family>/            # a family of blocks: dsp/ (nco, fir), io/ (uart, spi)
 │       └── <block>/         # any reusable block; names are unique across families
 │           ├── <block>.sv
 │           ├── files.f          # filelist, shared by Verilator, cocotb and Vivado
