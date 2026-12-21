@@ -1,0 +1,22 @@
+# Vivado out-of-context synth + place & route for `just synth cordic`; results go into README.md.
+# Schema: python/src/dsplib/synth.py. Part defaults to xc7z010clg225-1 (ADALM PLUTO).
+clock = "clk"
+period_ns = 4.0 # 250 MHz: covers the AD936x LVDS data clock (<= 245.76 MHz)
+
+# Every config: the two 1/K gain multiplies are one DSP48E1 each (25x18, with A, M and P
+# registers); the micro-rotations are fabric adders. No block RAM. LUT/FF ceilings are ~20%
+# over the Vivado 2025.1 baseline, to absorb tool-version drift.
+[expect]
+DSP48E1 = 2
+RAMB18E1 = 0
+RAMB36E1 = 0
+
+[[config]]
+tag = "rot16" # same tags as test_cordic.py
+parameters = { W = 16, PHASE_W = 32, ITERATIONS = 18, VECTORING = 0 }
+expect = { lut = { max = 1825 }, ff = { max = 1870 } }
+
+[[config]]
+tag = "vec16"
+parameters = { W = 16, PHASE_W = 32, ITERATIONS = 18, VECTORING = 1 }
+expect = { lut = { max = 1620 }, ff = { max = 1870 } }
