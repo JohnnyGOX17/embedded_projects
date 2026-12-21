@@ -14,8 +14,9 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+# anchored: unanchored, these would hide any source dir named lib/ (an HDL package, a Yocto recipe's files)
+/lib/
+/lib64/
 parts/
 sdist/
 var/

@@ -1,0 +1,79 @@
+/*
+ * FIT image layout for `just pluto fw`, which runs mkimage in build/pluto/<design>/fw/, next to these files.
+ * Derived from third_party/plutosdr-fw/scripts/pluto.its, with sha256 hashes and a signed configuration (signed
+ * only when the key exists; see `just pluto keys`), for the U-Boot `just pluto boot` builds. pluto-stock.its
+ * adapts it for ADI's stock U-Boot.
+ *
+ * shortcut: Rev C/D boards only (ADI's adi_hwref picks configuration 8 on them); other PLUTO revisions need
+ * ADI's revA/revB device trees and configurations added back from ADI's .its.
+ */
+
+/dts-v1/;
+
+/ {
+	description = "dsp-lib PLUTO firmware";
+	magic = "ITB PlutoSDR (ADALM-PLUTO)";  /* update_frm.sh refuses images without it */
+	#address-cells = <1>;
+
+	images {
+		fdt-revc {
+			description = "zynq-pluto-sdr-revc";
+			data = /incbin/("zynq-pluto-sdr-revc.dtb");
+			type = "flat_dt";
+			arch = "arm";
+			compression = "none";
+			hash-1 { algo = "sha256"; };
+		};
+
+		fpga {
+			description = "FPGA";
+			data = /incbin/("system_top.bit");
+			type = "fpga";
+			compatible = "u-boot,zynq-fpga-enc";
+			arch = "arm";
+			compression = "none";
+			load = <0xF000000>;
+			hash-1 { algo = "sha256"; };
+		};
+
+		kernel {
+			description = "Linux";
+			data = /incbin/("zImage");
+			type = "kernel";
+			arch = "arm";
+			os = "linux";
+			compression = "none";
+			load = <0x8000>;
+			entry = <0x8000>;
+			hash-1 { algo = "sha256"; };
+		};
+
+		ramdisk {
+			description = "Ramdisk";
+			data = /incbin/("rootfs.cpio.gz");
+			type = "ramdisk";
+			arch = "arm";
+			os = "linux";
+			compression = "gzip";
+			hash-1 { algo = "sha256"; };
+		};
+	};
+
+	configurations {
+		default = "config-8";
+
+		/* signature checking refuses any node name containing '@' */
+		config-8 {
+			description = "Linux with fpga RevC";
+			fdt = "fdt-revc";
+			kernel = "kernel";
+			ramdisk = "ramdisk";
+			fpga = "fpga";
+			signature-1 {
+				algo = "sha256,rsa2048";
+				key-name-hint = "dsplib-dev";
+				sign-images = "fdt", "kernel", "ramdisk", "fpga";
+			};
+		};
+	};
+};

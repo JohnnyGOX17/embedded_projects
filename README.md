@@ -1,18 +1,25 @@
-# dsp-lib
+# embedded_projects
 
-Library of DSP blocks for rapid FPGA and SDR use. A set of performant FPGA and SW primitives, along with associated modeling and algorithmic verification code, for allowing AI tools to quickly create, modify, and deploy real-time waveforms and SDR systems for applications like: novel communication links that adapt to their environment, hybrid RF sensing modalities, etc.
+A monorepo sandbox for FPGA and embedded systems work, taking an idea from experiment to prototype to released capability in one tree. It holds three kinds of things:
+
+- **Blocks** (`hdl/`, `python/`, `rust/`): reusable FPGA and SW building blocks, each with a bit-exact model, a simulation testbench and a synthesis check. DSP (NCO, FIR, FFT, ...) for real-time waveforms and SDR systems is the first family; general HDL (UART, SPI, FIFOs, AXI infrastructure, ...) and embedded SW sit beside it under the same conventions.
+- **Boards** (`boards/<board>/`): everything tied to one dev kit, such as the [ADALM PLUTO](boards/pluto/README.md) SDR (Zynq-7010 + AD9363) or a Digilent CMOD A7 (Artix-7): base FPGA designs, boot chain and OS, and the recipes that build, program and smoke-test the hardware.
+- **Apps** (`apps/<app>/`): end-to-end systems built from blocks on a board, e.g. a full modem on the PLUTO with its own FPGA design, embedded SW and firmware image. See [apps/README.md](apps/README.md).
+
+Being one repo, an app uses blocks and board support by path at whatever revision is checked out, with no submodules or packages to keep in step (the only submodule is vendor code: ADI's PLUTO firmware). Every block, board and app is driven through the same `just` recipes, so people and AI tools can create, modify and deploy them quickly.
 
 ## Repo Layout
 
-- Python is used to create floating-point, and sometimes fixed-point, algorithms that model the intended behavior, as well as operate as reusable methods, and bit-exact comparisons, in [cocotb](https://www.cocotb.org/) HDL testbenches- `cocotb` testbenches allow us to drive DSP kernel DUTs with complex numeric algorithms while operating with fast, open-source simulators like [Verilator](https://www.veripool.org/verilator/). The Python library is also used for reusable/common methods in testbenches, DSP algorithms, numerical analysis and plotting.
-- Rust is used for host-side SW DSP kernels, mainly optimized for resource constrained edge compute like SDRs attached to a Raspberry Pi, or the small ARM cores in an FPGA SoC. In cases where SIMD exploitation is necessary, it is better to have the code statically compiled, optimized and then profiled for a specific CPU architecture, rather than trying to be overly generic or support dynamic runtime dispatch.
-- SystemVerilog is used for FPGA HDL and each module has similar checks for: numeric/algorithmic correctness (e.g. aforementioned Python `cocotb` testbenches) and synthesis mapping (e.g. common scripting to Xilinx Vivado to check a block maps to the proper DSP48 blocks, estimates resource utilization and even timing closure estimate for a given architecture like UltraScale+).
-- Top-level [justfile](./justfile) for local, and CI/CD, processes of running all HDL testbenches, and SW tests, as well as any builds.
-- The top level is split by language, since each toolchain wants its own root. Within each language, a block (ideally) uses the same name everywhere (`fir`, `nco`, `cic`, ...) so it is easy to find across Python, HDL and Rust.
+- Python is used to create floating-point, and sometimes fixed-point, algorithms that model the intended behavior, as well as operate as reusable methods, and bit-exact comparisons, in [cocotb](https://www.cocotb.org/) HDL testbenches- `cocotb` testbenches allow us to drive DUTs with complex stimulus while operating with fast, open-source simulators like [Verilator](https://www.veripool.org/verilator/). The Python library (`dsplib`, named for its first family) also holds the shared sim and synth runners, numerical analysis and plotting used by every block.
+- Rust is used for host-side and embedded SW: DSP kernels, mainly optimized for resource constrained edge compute like SDRs attached to a Raspberry Pi, or the small ARM cores in an FPGA SoC, plus drivers and apps for the boards. In cases where SIMD exploitation is necessary, it is better to have the code statically compiled, optimized and then profiled for a specific CPU architecture, rather than trying to be overly generic or support dynamic runtime dispatch.
+- SystemVerilog is used for FPGA HDL and each module has similar checks for: functional and numeric correctness (e.g. aforementioned Python `cocotb` testbenches) and synthesis mapping (e.g. common scripting to Xilinx Vivado to check a block maps to the intended primitives like DSP48s and BRAMs, estimates resource utilization and even timing closure estimate for a given part).
+- Top-level [justfile](./justfile) for local, and CI/CD, processes of running all HDL testbenches, and SW tests, as well as any builds. Each board adds its recipes as a `just` module (`just pluto ...`).
+- Where things go: anything that can be simulated on its own is a block in `hdl/` (with its model in `dsplib`, and `rust/` for SW), even if only one app uses it so far, so it gets the shared test and synth flow. Anything that knows about a specific chip or board (the AD9361, the Zynq PS, a board's pins and clocks) belongs in `boards/<board>/`. An app holds only what composes those into a system: its top-level design for each board, its SW, OS additions and system tests.
+- Blocks are split by language at the top level, since each toolchain wants its own root. Within each language, a block (ideally) uses the same name everywhere (`fir`, `nco`, `uart`, ...) so it is easy to find across Python, HDL and Rust.
 
 ```
-dsp-lib/
-├── justfile                 # test-py, test-hdl, test-rust, synth, ci
+embedded_projects/
+├── justfile                 # test-py, test-hdl, test-rust, synth, ci; `mod` per board (`just pluto ...`)
 ├── pyproject.toml           # uv project; python/ is the one package
 ├── Cargo.toml               # workspace root: members = ["rust/*"]
 ├── rust-toolchain.toml
@@ -22,24 +29,28 @@ dsp-lib/
 │   └── tests/               # pure-Python model tests (no HDL)
 ├── hdl/
 │   ├── common/              # shared packages, primitives, utility modules
-│   └── <block>/
+│   └── <block>/             # any reusable block: DSP (nco, fir) or not (uart, spi, axis_fifo)
 │       ├── <block>.sv
 │       ├── files.f          # filelist, shared by Verilator, cocotb and Vivado
 │       ├── test_<block>.py  # cocotb test, imports dsplib
 │       ├── synth.toml       # Vivado target clock, parameter sets, expected primitive counts
 │       └── README.md        # algorithm (math), dataflow (mermaid), interface, synth results
-├── rust/                    # one crate per kernel (rust/fir/, rust/nco/, ...)
+├── rust/                    # one crate per SW kernel or driver (rust/fir/, rust/nco/, ...)
 ├── scripts/vivado/          # synth.tcl: non-project, out-of-context synth + place & route
-├── examples/                # OTA demos with PLUTO
+├── boards/<board>/          # one dev kit each: <board>.just recipes, base FPGA designs, constraints, boot, OS
+│   └── pluto/               # ADALM PLUTO: `just pluto ...`; base/ (ADI reference design), os/ (Yocto), boot/
+├── apps/<app>/              # end-to-end systems: <board>/ FPGA design, sw/, OS additions, system tests
+├── third_party/plutosdr-fw/ # submodule: ADI PLUTO firmware @ v0.40 (pins ADI hdl, linux, u-boot, buildroot)
 ├── docs/
-└── build/                   # gitignored: sim and synth outputs
+└── build/                   # gitignored: sim, synth, board and app build outputs
 ```
 
 In this way:
 - `uv sync`, `cargo build` and `just` all work from the repo root with no extra config. The Cargo workspace and `rust-toolchain.toml` pin Rust, and `uv` pins Python.
-- HDL tests live beside the HDL as the SV, `files.f`, cocotb test and `synth.toml` sit in one directory. The Python model stays in `dsplib` because the testbench, notebooks and `examples/` all reuse it.
+- HDL tests live beside the HDL as the SV, `files.f`, cocotb test and `synth.toml` sit in one directory. The Python model stays in `dsplib` because the testbench, notebooks and `apps/` all reuse it.
 - One Vivado entry point as `just synth <block>` reads `hdl/<block>/synth.toml`, runs the shared Tcl once per parameter set and writes the results into the block's README, so every block has the same calling convention (also what Claude Code uses). Note Vivado is local only, CI runs the Verilator/cocotb, pytest and cargo jobs. `just synth` is a manual step, run when a block's HDL changes; `just synth-check` (no Vivado) catches READMEs whose results are older than the HDL.
 - Block discovery via `just test-hdl` globbing `hdl/*/files.f`, so adding a block needs no registration.
+- A new board is a directory `boards/<board>/` with a `<board>.just` and one `mod <board> 'boards/<board>/<board>.just'` line in the root justfile; its recipes are then `just <board> <recipe>`, and `just <board>` lists them.
 
 ## Prerequisites
 
@@ -56,9 +67,11 @@ System tools, installed once per machine ([Vivado](https://www.amd.com/en/produc
 `just doctor` checks that these are on your `PATH`.
 
 > [!IMPORTANT]
-> `just synth` needs Vivado on your `PATH`. In each shell you run it from, first source the settings script from **your** install, e.g.
-> `source /tools/Xilinx/2025.1/Vivado/settings64.sh` (the path and version depend on where and what you installed).
-> Synthesis targets the ADALM PLUTO's Zynq-7010 (`xc7z010clg225-1`) and was developed with Vivado 2025.1. `just doctor` lists Vivado as optional.
+> `just synth`, `just vivado` and `just pluto build/fw` find Vivado through a gitignored `.env` in the repo root that points at **your** install's settings script:
+> ```
+> VIVADO_SETTINGS=/tools/Xilinx/2025.1/Vivado/settings64.sh
+> ```
+> (or have `vivado` already on your `PATH`). Synthesis targets the ADALM PLUTO's Zynq-7010 (`xc7z010clg225-1`) by default, with Vivado 2025.1, the version ADI's PLUTO firmware v0.40 requires; a block's `synth.toml` can set `part` for another board's FPGA (e.g. the CMOD A7-35T's `xc7a35tcpg236-1`). `just doctor` lists Vivado as optional. `just vivado <cmd>` runs any command with that environment, e.g. `just vivado vivado build/nco/synth/dither0/post_route.dcp`.
 
 **NOTE:** Verilator calls `python3` while building cocotb sims, so always run simulations through `uv run` (or `just`) so the project's Python is first on `PATH`.
 
@@ -79,17 +92,17 @@ PLOT=1 just test-hdl <block>  # ...and open time/frequency plots of what the tes
 just plot <block>             # replay the last run's plots without re-simulating
 ```
 
-Each DSP block follows the pattern:
+Each block follows the pattern:
 - `python/src/dsplib/<block>.py` is a bit-exact model; `python/tests/test_<block>_model.py` checks it against ideal math (the `_model` suffix keeps it from clashing with the `cocotb` test module name).
 - `hdl/<block>/test_<block>.py` holds the `@cocotb.test()` coroutines (not named `test_*`, so pytest skips them) and one pytest function that calls `dsplib.sim.run(block, parameters, tag)` per parameter set. Each set builds into `build/<block>/<tag>/`, and the cocotb tests read the parameters back with `sim.dut_params()`.
-- Testbenches compare DUT output bit-exactly against the model, check timing (latency, gaps), and check quality metrics (e.g. SFDR via `dsplib.spectral`) against limits from theory.
+- Testbenches compare DUT output bit-exactly against the model, check timing (latency, gaps), and check quality metrics where they apply (e.g. SFDR via `dsplib.spectral`) against limits from theory.
 - Call `dsplib.plot.save_capture(name, x, **meta)` *before* asserting, so a failing run still leaves something to plot. With `PLOT=1` the plots open after the sim, including on failure, though they never open when `CI` is set.
 - `hdl/<block>/synth.toml` lists the Vivado parameter sets and the primitives each should map to (see [Synthesis](#synthesis)).
 - `hdl/<block>/README.md` documents the block: the algorithm in GitHub math (`` $`...`$ `` inline, ```` ```math ```` blocks), a ```` ```mermaid ```` dataflow diagram, the parameter/port interface, what the tests check, and the intended FPGA mapping, followed by the generated synthesis results. [`hdl/nco/README.md`](hdl/nco/README.md) is the reference.
 
 ## Synthesis
 
-Vivado checks that a block maps to the intended primitives (DSP48s fully pipelined, ROMs in BRAM with output registers, ...), how much of the PLUTO's Zynq-7010 it uses, and whether it closes timing. This is local only, and needs Vivado sourced (see [Prerequisites](#prerequisites)).
+Vivado checks that a block maps to the intended primitives (DSP48s fully pipelined, ROMs in BRAM with output registers, ...), how much of the target part (default the PLUTO's Zynq-7010, else `part` in `synth.toml`) it uses, and whether it closes timing. This is local only, and needs Vivado set up (see [Prerequisites](#prerequisites)).
 
 ```
 just synth <block>                  # every config in hdl/<block>/synth.toml; updates hdl/<block>/README.md
@@ -108,7 +121,21 @@ just synth-check                    # no Vivado: list blocks whose README result
   By convention, hard primitives get exact counts and LUT/FF get a ceiling about 20% above the baseline, to absorb Vivado version drift.
 - When a full run passes, the generated section between the `synth:begin`/`synth:end` markers of the block README is rewritten: a resource and timing table per config, the hard-block configuration (e.g. BRAM `DOA_REG=1`), and the worst path. The marker records a hash of the block's sources and `synth.toml`; `just synth-check` compares it to the current files, so stale results are visible without Vivado.
 
-## ToDo
+## Boards
 
-- [ ] Make sure blocks and algorithms from [rfproto](https://github.com/JohnnyGOX17/rfproto) and [hdl-lib](https://github.com/JohnnyGOX17/hdl-lib) are covered here
-- [ ] Show working demos Over The Air (OTA) with [ADI ADALM PLUTO SDR](https://github.com/JohnnyGOX17/PLUTO-SDR) using FPGA and SW kernels
+Each board's recipes build full FPGA bitstreams and firmware, load them onto the attached hardware and smoke-test it.
+
+| Board | FPGA / SoC | Recipes | Docs |
+| --- | --- | --- | --- |
+| [ADALM PLUTO](https://wiki.analog.com/university/tools/pluto) | Zynq-7010 + AD9363 | `just pluto ...` | [boards/pluto/README.md](boards/pluto/README.md) |
+
+```
+just pluto init           # fetch ADI's plutosdr-fw @ v0.40 + its hdl (`init full` adds linux/u-boot/br2-external for firmware images)
+just pluto build base     # Vivado: boards/pluto/base → build/pluto/base/system_top.{xsa,bit,bit.bin}
+just pluto load base      # reprogram the running PLUTO's FPGA in seconds, then `just pluto smoke`
+```
+
+## Apps
+
+An app is an end-to-end system in `apps/<app>/`. Its design for a board builds with that board's recipes under the app's name, e.g. `just pluto build <app>` builds `apps/<app>/pluto/`. Conventions are in [apps/README.md](apps/README.md).
+

@@ -1,0 +1,8 @@
+// bootgen image for the PLUTO's qspi-fsbl-uboot partition (mtd0), built by `just pluto boot` next to these files.
+// The BootROM loads the FSBL into OCM; the FSBL sets up the PS and DDR, then hands off to U-Boot at its link address.
+// Secure boot goes here later: [aeskeyfile], [encryption = aes], [pskfile]/[sskfile], [authentication = rsa].
+the_ROM_image:
+{
+    [bootloader] fsbl.elf
+    [load = 0x4000000, startup = 0x4000000] u-boot.bin
+}

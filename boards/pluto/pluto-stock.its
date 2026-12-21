@@ -1,0 +1,24 @@
+/*
+ * FIT layout for ADI's stock U-Boot (a PLUTO not running `just pluto boot`'s U-Boot): pluto.its with no device
+ * tree hash (stock adi_loadvals edits the device tree in place before bootm checks hashes), the configuration
+ * named config@8 as stock adi_hwref asks, and no signature.
+ */
+
+/include/ "pluto.its"
+
+&{/images/fdt-revc} {
+	/delete-node/ hash-1;
+};
+
+&{/configurations} {
+	default = "config@8";
+	/delete-node/ config-8;
+
+	config@8 {
+		description = "Linux with fpga RevC";
+		fdt = "fdt-revc";
+		kernel = "kernel";
+		ramdisk = "ramdisk";
+		fpga = "fpga";
+	};
+};

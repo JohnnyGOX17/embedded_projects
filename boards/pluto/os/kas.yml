@@ -1,0 +1,43 @@
+# Yocto build of the PLUTO's OS (kernel, device trees, initramfs, U-Boot); `just pluto fw` runs it in kas-container.
+# ADI's kernel, U-Boot and PLUTO userland come from the third_party/plutosdr-fw submodules (see meta-dsplib-pluto/conf/layer.conf),
+# so the v0.40 gitlink pins them; this file pins only the Yocto layers. Add a layer: one more entry under `repos`.
+header:
+  version: 14
+
+machine: pluto
+distro: poky
+target:
+  - dsplib-pluto-image
+  - virtual/bootloader
+
+repos:
+  dsplib:  # this repo
+    layers:
+      boards/pluto/os/meta-dsplib-pluto:
+
+  poky:
+    url: https://git.yoctoproject.org/poky
+    branch: scarthgap
+    commit: 4fb7016a07507683359ebd620f1951fd5ea44bfa  # yocto-5.0.21
+    layers:
+      meta:
+      meta-poky:
+
+  meta-openembedded:
+    url: https://github.com/openembedded/meta-openembedded
+    branch: scarthgap
+    commit: 4cfdccb464215941c86909ed2539908d6e264adb
+    layers:
+      meta-oe:
+
+local_conf_header:
+  dsplib: |
+    # sysvinit: packaged services (dropbear, udev) get their rc links, and ADI's PLUTO rc scripts run unchanged from rcS.d
+    INIT_MANAGER = "sysvinit"
+    # headless 30 MB image: poky's defaults would pull in avahi/dbus and X11 client libraries
+    DISTRO_FEATURES:remove = "x11 wayland opengl vulkan zeroconf pulseaudio bluetooth 3g nfc"
+    # ADI's scripts and our SSH keys expect root's home at /root
+    ROOT_HOME = "/root"
+    PACKAGE_CLASSES = "package_ipk"
+    # drop each recipe's work dir once built: saves tens of GB (keep one with RM_WORK_EXCLUDE += "<recipe>")
+    INHERIT += "rm_work"

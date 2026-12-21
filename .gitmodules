@@ -1,0 +1,4 @@
+[submodule "third_party/plutosdr-fw"]
+	path = third_party/plutosdr-fw
+	url = https://github.com/analogdevicesinc/plutosdr-fw
+	ignore = dirty

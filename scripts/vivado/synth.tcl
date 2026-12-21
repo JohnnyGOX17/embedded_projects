@@ -1,4 +1,4 @@
-# Non-project, out-of-context synthesis (+ place & route) of one dsp-lib block.
+# Non-project, out-of-context synthesis (+ place & route) of one block.
 #
 # Called by dsplib.synth (`just synth <block>`) from the run's output directory,
 # build/<block>/synth/<tag>/:

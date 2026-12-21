@@ -1,7 +1,7 @@
 [project]
 name = "dsplib"
 version = "0.0.0"
-description = "DSP models and cocotb helpers for dsp-lib"
+description = "Block models, cocotb helpers and Vivado synth runners for embedded_projects"
 requires-python = ">=3.11,<3.15"
 dependencies = ["numpy", "scipy", "matplotlib", "cocotb"]
 
@@ -21,3 +21,7 @@ testpaths = ["python/tests", "hdl"]
 [tool.pyright]
 venvPath = "."
 venv = ".venv"
+exclude = ["third_party", "build", "**/.*", "**/__pycache__"]  # setting exclude drops pyright's defaults, so keep them
+
+[tool.ruff]
+extend-exclude = ["third_party"]

@@ -1,3 +1,8 @@
+set dotenv-load  # .env holds machine-local settings, e.g. VIVADO_SETTINGS
+
+# Boards: one just module each, e.g. `just pluto` lists the ADALM PLUTO's recipes
+mod pluto 'boards/pluto/pluto.just'
+
 # Check system tools are installed (see README Prerequisites)
 doctor:
     #!/usr/bin/env bash
@@ -5,7 +10,9 @@ doctor:
     for t in just uv rustup cargo verilator verible-verilog-lint; do
         command -v $t >/dev/null || { echo "MISSING: $t"; rc=1; }
     done
-    command -v vivado >/dev/null || echo "optional: vivado not on PATH (only needed for just synth; source Vivado's settings64.sh)"
+    command -v vivado >/dev/null || [[ -f "${VIVADO_SETTINGS:-}" ]] || echo "optional: no vivado on PATH and no VIVADO_SETTINGS in .env (only needed for just synth / just pluto)"
+    command -v kas-container >/dev/null && command -v podman >/dev/null || echo "optional: kas-container (uv tool install kas) and podman are only needed for just pluto fw"
+    command -v dfu-util >/dev/null || echo "optional: dfu-util is only needed for just pluto ram/flash-boot (see boards/pluto/README.md Setup)"
     exit $rc
 
 # Install project dependencies (Python env, Rust components)
@@ -36,9 +43,14 @@ test-hdl *args:
 plot block:
     uv run python -m dsplib.plot build/{{ block }}
 
-# Vivado synth + place & route of one block vs hdl/<block>/synth.toml (local; source Vivado's settings64.sh first)
+# Vivado synth + place & route of one block vs hdl/<block>/synth.toml (local; Vivado from .env VIVADO_SETTINGS)
 synth block *args:
-    uv run python -m dsplib.synth {{ block }} {{ args }}
+    scripts/with-vivado.sh uv run python -m dsplib.synth {{ block }} {{ args }}
+
+# Run any command with Vivado's environment loaded, e.g. `just vivado vivado build/nco/synth/dither0/post_route.dcp`
+[no-cd]
+vivado +cmd:
+    {{ justfile_directory() }}/scripts/with-vivado.sh {{ cmd }}
 
 # Check each block's README synthesis results match its current sources (no Vivado needed)
 synth-check:

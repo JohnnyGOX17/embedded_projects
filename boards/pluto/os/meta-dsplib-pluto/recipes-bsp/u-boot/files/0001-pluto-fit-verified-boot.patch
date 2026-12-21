@@ -1,0 +1,102 @@
+From: dsp-lib <dsp-lib@localhost>
+Subject: [PATCH] pluto: FIT verified boot
+
+A U-Boot with CONFIG_FIT_SIGNATURE rejects any FIT node named with '@', so
+adi_hwref names configurations config-N. ADI's adi_loadvals edited the device
+tree inside the FIT before bootm, which breaks a signed FIT's hash; the boot
+scripts now verify and load the FIT first (bootm start/loados/ramdisk/fdt),
+apply the same fixups to bootm's relocated copy, then boot. Our own env
+version makes saved ADI envs reset to these defaults.
+
+diff -ru a/cmd/adi_hwref.c b/cmd/adi_hwref.c
+--- a/cmd/adi_hwref.c	2026-12-16 14:14:24.809196352 -0500
++++ b/cmd/adi_hwref.c	2026-12-16 14:14:24.827413519 -0500
+@@ -133,7 +133,7 @@
+ 
+ 	if (pluto_detect_revA()) {
+ 		env_set("PlutoRevA", "1");
+-		env_set("fit_config", "config@0");
++		env_set("fit_config", "config-0");
+ 		return 0;
+ 	}
+ 
+@@ -148,7 +148,7 @@
+ 		}
+ 	}
+ 
+-	snprintf(buf, sizeof(buf), "config@%d", ret);
++	snprintf(buf, sizeof(buf), "config-%d", ret);
+ 	env_set("fit_config", buf);
+ 
+ 	return ret;
+diff -ru a/include/configs/zynq_pluto_sdr.h b/include/configs/zynq_pluto_sdr.h
+--- a/include/configs/zynq_pluto_sdr.h	2026-12-16 14:14:24.810239135 -0500
++++ b/include/configs/zynq_pluto_sdr.h	2026-12-16 14:14:24.827513567 -0500
+@@ -32,7 +32,7 @@
+  * On boot, if saved env_version != this, reset to defaults but preserve
+  * user-customizable variables via the extraenv area at 0xFF000.
+  */
+-#define PLUTO_ENV_VERSION "2"
++#define PLUTO_ENV_VERSION "dsplib-1"
+ 
+ #define CFG_EXTRA_ENV_SETTINGS \
+ 	"env_version=" PLUTO_ENV_VERSION "\0" \
+@@ -43,7 +43,7 @@
+ 	"netmask=255.255.255.0\0" \
+ 	"kernel_image=uImage\0" \
+ 	"fit_load_address=0x2080000\0" \
+-	"fit_config=config@0\0" \
++	"fit_config=config-0\0" \
+ 	"extraenv_load_address=0x207E000\0" \
+ 	"ramdisk_image=uramdisk.image.gz\0" \
+ 	"ramdisk_load_address=0x4000000\0" \
+@@ -111,12 +111,12 @@
+ 				"saveenv; " \
+ 			"fi; " \
+ 		"fi; \0" \
+-	"adi_loadvals=fdt addr ${fit_load_address} && fdt get value fdt_choosen /configurations/${fit_config}/ fdt && " \
+-		"fdt get addr fdtaddr /images/${fdt_choosen} data && fdt addr ${fdtaddr}; " \
+-		"fdt get value model / model; " \
++	"adi_loadvals=fdt get value model / model; " \
+ 		"if test \"${model}\" \\> \"Analog Devices Pluto\"; then " \
+ 			"run adi_loadvals_pluto; " \
+-		"fi; \0" \
++		"fi; true\0" \
++	"dsplib_bootm=bootm start ${fit_load_address}#${fit_config} && bootm loados && bootm ramdisk && bootm fdt && " \
++		"run adi_loadvals && bootm prep && bootm go\0" \
+ 	"qspiboot_extraenv=sf read ${extraenv_load_address} 0xFF000 0x1000 && " \
+ 		"env import -c ${extraenv_load_address} 0x1000 || true \0" \
+ 	"read_sf=sf probe && run qspiboot_extraenv && " \
+@@ -125,18 +125,12 @@
+ 		"sf read ${fit_load_address} 0x200000 0x1E00000; \0" \
+ 	"ramboot_verbose=adi_hwref;echo Copying Linux from DFU to RAM... && " \
+ 		"run dfu_ram;" \
+-		"if run adi_loadvals; then " \
+-		"echo Loaded AD936x refclk frequency and model into devicetree; " \
+-		"fi; " \
+ 		"envversion;setenv bootargs console=ttyPS0,115200 maxcpus=${maxcpus} rootfstype=ramfs root=/dev/ram0 rw earlyprintk clk_ignore_unused uboot=\"${uboot-version}\" && " \
+-		"bootm ${fit_load_address}#${fit_config}\0" \
++		"run dsplib_bootm\0" \
+ 	"qspiboot_verbose=adi_hwref;echo Copying Linux from QSPI flash to RAM... && " \
+ 		"run read_sf && " \
+-		"if run adi_loadvals; then " \
+-		"echo Loaded AD936x refclk frequency and model into devicetree; " \
+-		"fi; " \
+ 		"envversion;setenv bootargs console=ttyPS0,115200 maxcpus=${maxcpus} rootfstype=ramfs root=/dev/ram0 rw earlyprintk clk_ignore_unused uboot=\"${uboot-version}\" && " \
+-		"bootm ${fit_load_address}#${fit_config} || echo BOOT failed entering DFU mode ... && run dfu_sf \0" \
++		"run dsplib_bootm || echo BOOT failed entering DFU mode ... && run dfu_sf \0" \
+ 	"qspiboot=setenv silent 1;adi_hwref;test -n $PlutoRevA || gpio input 14 && setenv silent && sf probe && sf protect lock 0 100000 && run dfu_sf;  " \
+ 		"setenv silent;" \
+ 		"itest *f8000258 == 480003 && run clear_reset_cause && run dfu_sf; " \
+@@ -144,9 +138,9 @@
+ 		"itest *f8000258 == 480006 && run clear_reset_cause && run qspiboot_verbose; " \
+ 		"itest *f8000258 == 480002 && run clear_reset_cause && exit; " \
+ 		"echo Booting silently && setenv silent 1; " \
+-		"run read_sf && run adi_loadvals; " \
++		"run read_sf; " \
+ 		"envversion;setenv bootargs console=ttyPS0,115200 maxcpus=${maxcpus} rootfstype=ramfs root=/dev/ram0 rw quiet loglevel=4 clk_ignore_unused uboot=\"${uboot-version}\" && " \
+-		"bootm ${fit_load_address}#${fit_config} || setenv silent;echo BOOT failed entering DFU mode ... && sf protect lock 0 100000 && run dfu_sf \0" \
++		"run dsplib_bootm || setenv silent;echo BOOT failed entering DFU mode ... && sf protect lock 0 100000 && run dfu_sf \0" \
+ 	"jtagboot=env default -a;sf probe && sf protect unlock 0 100000 && run dfu_sf; \0" \
+ 	"uenvboot=" \
+ 		"if run loadbootenv; then " \
