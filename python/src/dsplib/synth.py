@@ -3,6 +3,7 @@
     just synth nco                     # every [[config]] in hdl/nco/synth.toml
     just synth nco --tag dither1       # one config
     just synth nco --synth-only        # skip place & route (faster, optimistic timing)
+    just synth nco --part xc7a15tcpg236-1   # another part than synth.toml's
     just synth-check                   # no Vivado: which block READMEs are out of date
 
 hdl/<block>/synth.toml gives the target clock and parameter sets, each with expected
@@ -342,7 +343,12 @@ def stale() -> list[tuple[str, str]]:
 # ---- CLI --------------------------------------------------------------------------------------
 
 
-def run(block: str, tags: list[str] | None = None, synth_only: bool = False) -> bool:
+def run(
+    block: str,
+    tags: list[str] | None = None,
+    synth_only: bool = False,
+    part: str | None = None,
+) -> bool:
     """Synthesize and check `block`; on a full passing run, update its README. True if passed."""
     if shutil.which("vivado") is None:
         raise SynthError(
@@ -357,6 +363,8 @@ def run(block: str, tags: list[str] | None = None, synth_only: bool = False) -> 
                 f"no config tagged {sorted(unknown)} in {block}/synth.toml"
             )
         cfgs = [c for c in cfgs if c["tag"] in tags]
+    if part:
+        cfgs = [{**c, "part": part} for c in cfgs]
 
     runs, passed = [], True
     for i, cfg in enumerate(cfgs, 1):
@@ -378,8 +386,10 @@ def run(block: str, tags: list[str] | None = None, synth_only: bool = False) -> 
     readme = (hdl_dir(block) / "README.md").relative_to(REPO)
     if not passed:
         print(f"FAILED: {readme} not updated; reports in build/{block}/synth/")
-    elif tags or synth_only:
-        print(f"passed; {readme} is only updated by a full run (no --tag/--synth-only)")
+    elif tags or synth_only or part:
+        print(
+            f"passed; {readme} is only updated by a full run (no --tag/--synth-only/--part)"
+        )
     else:
         update_readme(REPO / readme, readme_section(block, runs, hash_))
         print(f"passed; updated {readme}")
@@ -393,6 +403,7 @@ def main(argv=None) -> int:
     ap.add_argument("block", nargs="?", help="block name (directory under hdl/)")
     ap.add_argument("--tag", action="append", help="only this config (repeatable)")
     ap.add_argument("--synth-only", action="store_true", help="skip place & route")
+    ap.add_argument("--part", help="override synth.toml's part (README not updated)")
     ap.add_argument("--check", action="store_true", help="report stale README results")
     args = ap.parse_args(argv)
     try:
@@ -405,7 +416,7 @@ def main(argv=None) -> int:
             return 1 if bad else 0
         if not args.block:
             ap.error("block is required (or use --check)")
-        return 0 if run(args.block, args.tag, args.synth_only) else 1
+        return 0 if run(args.block, args.tag, args.synth_only, args.part) else 1
     except SynthError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

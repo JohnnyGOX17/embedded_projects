@@ -2,6 +2,7 @@ set dotenv-load  # .env holds machine-local settings, e.g. VIVADO_SETTINGS
 
 # Boards: one just module each, e.g. `just pluto` lists the ADALM PLUTO's recipes
 mod pluto 'boards/pluto/pluto.just'
+mod cmod_a7 'boards/cmod_a7/cmod_a7.just'
 
 # Check system tools are installed (see README Prerequisites)
 doctor:
@@ -10,7 +11,7 @@ doctor:
     for t in just uv rustup cargo verilator verible-verilog-lint; do
         command -v $t >/dev/null || { echo "MISSING: $t"; rc=1; }
     done
-    command -v vivado >/dev/null || [[ -f "${VIVADO_SETTINGS:-}" ]] || echo "optional: no vivado on PATH and no VIVADO_SETTINGS in .env (only needed for just synth / just pluto)"
+    command -v vivado >/dev/null || [[ -f "${VIVADO_SETTINGS:-}" ]] || echo "optional: no vivado on PATH and no VIVADO_SETTINGS in .env (only needed for just synth and board builds)"
     command -v kas-container >/dev/null && command -v podman >/dev/null || echo "optional: kas-container (uv tool install kas) and podman are only needed for just pluto fw"
     command -v dfu-util >/dev/null || echo "optional: dfu-util is only needed for just pluto ram/flash-boot (see boards/pluto/README.md Setup)"
     exit $rc

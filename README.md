@@ -3,7 +3,7 @@
 A monorepo sandbox for FPGA and embedded systems work, taking an idea from experiment to prototype to released capability in one tree. It holds three kinds of things:
 
 - **Blocks** (`hdl/`, `python/`, `rust/`): reusable FPGA and SW building blocks, each with a bit-exact model, a simulation testbench and a synthesis check. DSP (NCO, FIR, FFT, ...) for real-time waveforms and SDR systems is the first family; general HDL (UART, SPI, FIFOs, AXI infrastructure, ...) and embedded SW sit beside it under the same conventions.
-- **Boards** (`boards/<board>/`): everything tied to one dev kit, such as the [ADALM PLUTO](boards/pluto/README.md) SDR (Zynq-7010 + AD9363) or a Digilent CMOD A7 (Artix-7): base FPGA designs, boot chain and OS, and the recipes that build, program and smoke-test the hardware.
+- **Boards** (`boards/<board>/`): everything tied to one dev kit, such as the [ADALM PLUTO](boards/pluto/README.md) SDR (Zynq-7010 + AD9363) or a [Digilent CMOD A7](boards/cmod_a7/README.md) (Artix-7): base FPGA designs, boot chain and OS, and the recipes that build, program and smoke-test the hardware.
 - **Apps** (`apps/<app>/`): end-to-end systems built from blocks on a board, e.g. a full modem on the PLUTO with its own FPGA design, embedded SW and firmware image. See [apps/README.md](apps/README.md).
 
 Being one repo, an app uses blocks and board support by path at whatever revision is checked out, with no submodules or packages to keep in step (the only submodule is vendor code: ADI's PLUTO firmware). Every block, board and app is driven through the same `just` recipes, so people and AI tools can create, modify and deploy them quickly.
@@ -38,7 +38,8 @@ embedded_projects/
 ├── rust/                    # one crate per SW kernel or driver (rust/fir/, rust/nco/, ...)
 ├── scripts/vivado/          # synth.tcl: non-project, out-of-context synth + place & route
 ├── boards/<board>/          # one dev kit each: <board>.just recipes, base FPGA designs, constraints, boot, OS
-│   └── pluto/               # ADALM PLUTO: `just pluto ...`; base/ (ADI reference design), os/ (Yocto), boot/
+│   ├── pluto/               # ADALM PLUTO: `just pluto ...`; base/ (ADI reference design), os/ (Yocto), boot/
+│   └── cmod_a7/             # Digilent CMOD A7-15T: `just cmod_a7 ...`; base/ (NCO LED demo), pin constraints
 ├── apps/<app>/              # end-to-end systems: <board>/ FPGA design, sw/, OS additions, system tests
 ├── third_party/plutosdr-fw/ # submodule: ADI PLUTO firmware @ v0.40 (pins ADI hdl, linux, u-boot, buildroot)
 ├── docs/
@@ -108,6 +109,7 @@ Vivado checks that a block maps to the intended primitives (DSP48s fully pipelin
 just synth <block>                  # every config in hdl/<block>/synth.toml; updates hdl/<block>/README.md
 just synth <block> --tag <tag>      # one config (README not updated)
 just synth <block> --synth-only     # skip place & route: faster, optimistic timing (README not updated)
+just synth <block> --part <part>    # another part, e.g. xc7a15tcpg236-1 for the CMOD A7 (README not updated)
 just synth-check                    # no Vivado: list blocks whose README results are older than their HDL
 ```
 
@@ -128,6 +130,7 @@ Each board's recipes build full FPGA bitstreams and firmware, load them onto the
 | Board | FPGA / SoC | Recipes | Docs |
 | --- | --- | --- | --- |
 | [ADALM PLUTO](https://wiki.analog.com/university/tools/pluto) | Zynq-7010 + AD9363 | `just pluto ...` | [boards/pluto/README.md](boards/pluto/README.md) |
+| [CMOD A7-15T](https://digilent.com/reference/programmable-logic/cmod-a7/start) | Artix-7 `xc7a15tcpg236-1` | `just cmod_a7 ...` | [boards/cmod_a7/README.md](boards/cmod_a7/README.md) |
 
 ```
 just pluto init           # fetch ADI's plutosdr-fw @ v0.40 + its hdl (`init full` adds linux/u-boot/br2-external for firmware images)
