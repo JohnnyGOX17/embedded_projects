@@ -20,3 +20,12 @@ build design="base":
 # Program the FPGA over JTAG with build/cmod_a7/<design>/top.bit (lost on power cycle)
 program design="base":
     {{ vivado }} -nolog -source {{ source_directory() }}/program.tcl -tclargs {{ root }}/build/cmod_a7/{{ design }}/top.bit
+
+# Boards with a Micron flash need part=n25q32-3.3v-spi-x1_x2_x4
+# Write build/cmod_a7/<design>/top.bit to the flash, for every power-up, and start it. Replaces the design there
+flash design="base" part="mx25l3273f-spi-x1_x2_x4":
+    {{ vivado }} -nolog -source {{ source_directory() }}/flash.tcl -tclargs {{ root }}/build/cmod_a7/{{ design }}/top.bit {{ part }}
+
+# Update the resource table in apps/<design>/README.md from its last build
+util design:
+    @cd {{ root }} && uv run python boards/util.py cmod_a7 {{ design }}

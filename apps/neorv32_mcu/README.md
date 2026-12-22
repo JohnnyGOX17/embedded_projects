@@ -1,27 +1,52 @@
 # neorv32_mcu
 
-A RISC-V microcontroller on the [CMOD A7](../../boards/cmod_a7/README.md), for prototyping microcontroller software: the [NEORV32](https://github.com/stnolting/neorv32) processor with its peripherals on the module's pins. **Status: experiment.** It runs on a board: bootloader, console, timer and random numbers. The header pins, buttons and RGB LED have only been checked in simulation.
+A RISC-V microcontroller on the [CMOD A7](../../boards/cmod_a7/README.md), for prototyping microcontroller software: the [NEORV32](https://github.com/stnolting/neorv32) processor with its peripherals on the module's pins. **Status: experiment.** It runs on a board: bootloader, console, timer, random numbers, debugger, SRAM, flash, XADC and system ID. The header pins and buttons have only been checked in simulation.
+
+**Documentation:** [NEORV32 datasheet](https://stnolting.github.io/neorv32/), [user guide](https://stnolting.github.io/neorv32/ug/) and [C driver library](https://stnolting.github.io/neorv32/sw/files.html) · [CMOD A7 reference manual](https://digilent.com/reference/programmable-logic/cmod-a7/reference-manual) and [schematic](https://digilent.com/reference/_media/reference/programmable-logic/cmod-a7/cmod_a7_sch.pdf) · [SRAM datasheet](https://www.issi.com/WW/pdf/61-64WV5128Axx-Bxx.pdf) · [XADC (UG480)](https://docs.amd.com/r/en-US/ug480_7Series_XADC)
 
 ```
 git submodule update --init third_party/neorv32
 
 just cmod_a7 build neorv32_mcu     # FPGA design -> build/cmod_a7/neorv32_mcu/top.bit, about 3 min
 just cmod_a7 program neorv32_mcu   # over JTAG; lost on power cycle
+just cmod_a7 flash neorv32_mcu     # or to the flash, to have it at every power-up
 
 just neorv32_mcu run hello         # compile sw/hello, upload it over the USB UART, open the console
 just neorv32_mcu run hello_rust    # the same in Rust, on Embassy
+just neorv32_mcu run board         # test the SRAM, flash and XADC, and fade the RGB LED
+just neorv32_mcu store hello       # keep a program in the flash
 just neorv32_mcu console           # only the console
+just neorv32_mcu debug hello       # GDB on the running program, over JTAG
 ```
 
 The FPGA is built once. After that, `run` alone takes a changed program to the board: press BTN0 when it asks, and the program is running a few seconds later. Ctrl-C leaves the console (`just` reports it as an error). Another reset returns to the bootloader, where typing `e`, then `y`, in the console starts the uploaded program again.
 
 ## The microcontroller
 
-| | |
-| --- | --- |
-| CPU | RV32IMAC at 100 MHz, single-cycle multiplier and shifter |
-| Memory | 64 KB for the program at `0x0000_0000`, 16 KB RAM at `0x8000_0000` |
-| Peripherals | GPIO with interrupts, 2 UARTs, SPI, I2C ("TWI"), 7 PWM channels, general-purpose timer, machine timer (CLINT), watchdog, true random number generator |
+An RV32IMAC CPU at 120 MHz, with a single-cycle multiplier and shifter. On the FPGA it has 64 KB for the program at `0x0000_0000`, 16 KB of RAM at `0x8000_0000` and an 8 KB instruction cache. Its peripherals are GPIO with interrupts, 2 UARTs, SPI, I2C ("TWI"), 7 PWM channels, a general-purpose timer, a machine timer (CLINT), a watchdog and a true random number generator.
+
+```mermaid
+flowchart LR
+    usb["USB"] -- "JTAG" --> dtm["bscane2_dtm"] -- "DMI" --> cpu
+    usb -- "UART0" --- cpu
+    cpu["NEORV32<br/>CPU, memories, peripherals"]
+    cpu -- "XBUS" --> sram["async_sram"] --> chip["SRAM, 512 KB"]
+    cpu -- "XBUS" --> xadc["XADC"] --- ain["DIP 15, 16"]
+    cpu -- "XBUS" --> id["axil_sysid"]
+    cpu -- "SMC (reads), SPI" --> flash["flash, 4 MB"]
+    cpu --- pins["GPIO, UART1, I2C, SPI, PWM<br/>LEDs, BTN1, DIP pins"]
+```
+
+| Interface | Address | |
+| --- | --- | --- |
+| SRAM | `0x9000_0000` | 512 KB for data or programs. The chip is 8 bits wide: a 32-bit word takes 11 cycles to read and 13 to write. Our own controller, [`async_sram`](../../hdl/io/async_sram/README.md), on the external bus (XBUS, a Wishbone) |
+| Flash | `0xE000_0000` | 4 MB, read as memory through NEORV32's serial memory controller (SMC), one bit at a time at 30 MHz. Erased and written over SPI, chip select 2, on the same pins. The FPGA's design has the lower 2.1 MB and the rest is free |
+| XADC | `0xF000_0000` | Two analog inputs, the FPGA's temperature and supplies. The XADC's own register port, on XBUS |
+| System ID | `0xF001_0000` | Which design this is, its version, Git commit and build time: [`axil_sysid`](../../hdl/axi/axil_sysid/README.md#registers), on XBUS. `hello_rust` prints them |
+| Debugger | | GDB through the FPGA's own JTAG: see [Debugging](#debugging) |
+| Console | | UART0 over USB, 19200 baud. The bootloader takes programs on it |
+
+An address with nothing behind it gives a bus error.
 
 | DIP pin | Function | On the module | Function |
 | --- | --- | --- | --- |
@@ -34,6 +59,68 @@ The FPGA is built once. After that, `run` alone takes a changed program to the b
 
 All I/O is 3.3 V. GPIO pins drive only after the program makes them outputs (`neorv32_gpio_pin_dir_set`).
 
+## Resources
+
+<!-- synth:begin -->
+<!-- Generated by `just cmod_a7 util neorv32_mcu`; edits between these markers are overwritten. -->
+
+| v0.1.0, after place & route | Used | Available | % |
+| --- | ---: | ---: | ---: |
+| LUTs | 4,629 | 10,400 | 44.5 |
+| LUTs used as memory or shift registers | 68 | 9,600 | 0.7 |
+| Flip-flops | 3,780 | 20,800 | 18.2 |
+| Slices | 1,608 | 8,150 | 19.7 |
+| Block RAM (36 Kb) | 23.5 | 25 | 94.0 |
+| DSP48s | 4 | 45 | 8.9 |
+<!-- synth:end -->
+
+`just cmod_a7 util neorv32_mcu` updates this table after a build. Where it goes, in v0.1.0:
+
+| | LUTs | Flip-flops | Block RAM |
+| --- | ---: | ---: | ---: |
+| CPU, with 4 DSP48s | 1,950 | 1,183 | 0 |
+| Instruction cache | 543 | 303 | 2.5 |
+| Program memory, RAM and boot ROM | | | 21 |
+| Peripherals | 867 | 1,293 | 0 |
+| Buses and atomics | 844 | 228 | 0 |
+| Debug module and its JTAG link | 144 | 353 | 0 |
+| Flash and SRAM controllers | 154 | 298 | 0 |
+| Everything else, system ID included | 127 | 122 | 0 |
+
+**Block RAM is what limits this design**: there is room for logic, but not for more memory on the FPGA. There is no data cache: with a 512-byte one, programs with their data on the FPGA took up to twice as long to copy memory.
+
+**Speed.** 120 MHz is close to what the CPU can do in this FPGA, and the most that the SRAM's timing allows. Two settings get it there: [`cpu.xdc`](cmod_a7/cpu.xdc) puts the CPU's registers in LUTs, because a block RAM's slow output was the start of the slowest path, and [`build.tcl`](cmod_a7/build.tcl) picks Vivado's strategies ([UG904](https://docs.amd.com/r/2025.1-English/ug904-vivado-implementation/Implementation-Strategy-Descriptions)). The build time in the system ID makes each build a little different, so they were compared over several builds:
+
+| Synthesis | Implementation | Builds that meet 120 MHz | Worst slack (ns) | LUTs |
+| --- | --- | ---: | ---: | ---: |
+| Default | Default | 3 of 4 | -0.01 | 4,630 |
+| **Default** | **`Performance_ExplorePostRoutePhysOpt`** | **11 of 11** | **+0.02** | **4,620** |
+| `Flow_PerfOptimized_high` | `Performance_NetDelay_high` | 4 of 4 | +0.05 | 5,050 |
+| `Flow_AreaOptimized_high` | `Area_Explore` | 0 of 4 | -0.48 | 4,440 |
+
+A build that misses timing fails, without a bitstream to load. Building again gives it another chance; 110 MHz would give it room.
+
+## Debugging
+
+`just neorv32_mcu debug <program>` attaches GDB to the CPU over the same USB cable, with no extra adapter. It needs OpenOCD (`apt install openocd`) and the RISC-V GDB that comes with Vivado/Vitis. The console can stay open in another terminal. Name the program the board is running, C or Rust: GDB takes its symbols from the last build.
+
+It stops the program where it is, and quitting GDB lets it run on. The usual commands work:
+
+| | |
+| --- | --- |
+| `load` | Upload the program over JTAG, without the bootloader or BTN0. Then `break main` (Rust: `break main.rs:36`) and `continue` |
+| `break`, `step`, `next`, `backtrace`, `info locals` | As ever. The builds are optimized, so some variables show as `<optimized out>` |
+| `watch <variable>` | Stops after each write to it. The CPU has 4 triggers for this and `hbreak`. They fire one instruction late, so GDB says `SIGTRAP` and not which one it was. Prefer `break`, which is exact |
+| `print *(unsigned*)0xFFFC0004` | Any peripheral register, here the GPIO outputs. In Rust: `*(0xFFFC0004 as *mut u32)` |
+| Ctrl-C | Stop a running program |
+| `monitor reset halt` | Reset the CPU and peripherals. Quit then, and the bootloader runs |
+
+GDB's warning about converting `main` to UTF-32 is harmless. After `just cmod_a7 program`, Vivado keeps the JTAG for another 20 s, and `debug` waits for that. It can't share it with an open Vivado Hardware Manager.
+
+For an IDE, start `openocd -f apps/neorv32_mcu/cmod_a7/openocd.cfg` and connect its GDB to `localhost:3333`.
+
+**How it works:** the CPU is not one more device in the JTAG chain. The FPGA's own TAP has four instructions for user logic, and [`bscane2_dtm.vhd`](cmod_a7/bscane2_dtm.vhd) connects two of them, through `BSCANE2` primitives, to NEORV32's debug module: USER3 is the RISC-V debug register DTMCS and USER4 is DMI. [`openocd.cfg`](cmod_a7/openocd.cfg) tells OpenOCD so. USER1 and USER2 stay free, e.g. for a Vivado ILA.
+
 ## Programs
 
 A program is a directory in [`sw/`](sw) with C, C++ or assembly files. Copy [`sw/hello`](sw/hello/main.c) to start one. It gets NEORV32's [driver library](https://stnolting.github.io/neorv32/sw/files.html), startup code and linker script, plus newlib with a 4 KB heap.
@@ -44,7 +131,7 @@ The C compiler is the RISC-V GCC that comes with Vivado/Vitis 2025.1. For anothe
 
 ### Rust
 
-A directory with a `Cargo.toml` is built with Cargo. [`sw/hello_rust`](sw/hello_rust/src/main.rs) does what `hello` does, as two [Embassy](https://embassy.dev) tasks. To start another program, copy it and change the package name in `Cargo.toml` to the new directory's name. `rustup` installs the target on the first build.
+A directory with a `Cargo.toml` is built with Cargo. [`sw/hello_rust`](sw/hello_rust/src/main.rs) does what `hello` does, as two [Embassy](https://embassy.dev) tasks, and says which FPGA design it runs on ([`sysid.rs`](sw/hello_rust/src/sysid.rs)). A design without system ID registers, from before v0.1.0, stops it there with a bus error. To start another program, copy it and change the package name in `Cargo.toml` to the new directory's name. `rustup` installs the target on the first build.
 
 The hardware support is [`embassy-neorv32`](https://crates.io/crates/embassy-neorv32) 0.2.1. **It is written for NEORV32 v1.12.8, and this is v1.13.9**, which changed some registers. The crate compiles all the same, so mind which parts of it you use:
 
@@ -60,25 +147,63 @@ The hardware support is [`embassy-neorv32`](https://crates.io/crates/embassy-neo
 
 The console is found by the board's USB name. `NEORV32_PORT` overrides it.
 
+## Memory
+
+[`sw/lib/cmod_a7.h`](sw/lib/cmod_a7.h) has the addresses and functions for all of this, and [`sw/board`](sw/board/main.c) uses every one of them. In Rust, use the addresses directly: there is no driver for them yet.
+
+**Programs over 64 KB, or that need more RAM**, go in the SRAM. `CODE` and `DATA` choose, in the environment or in a `config.mk` next to the program:
+
+| | On the FPGA (default) | In the SRAM |
+| --- | --- | --- |
+| `CODE=imem` / `sram` | 64 KB | 256 KB |
+| `DATA=dmem` / `sram`: variables, heap and stack | 16 KB, with a 4 KB heap | 256 KB, with a 192 KB heap |
+
+```
+CODE=sram DATA=sram just neorv32_mcu run hello
+```
+
+What the build leaves free in the SRAM, a program can use through the `SRAM` pointer. The console takes a minute per 115 KB, so for a large program use `just neorv32_mcu debug <program>` and `load`, at about 150 KB/s. For Rust, change [`memory.x`](sw/hello_rust/memory.x).
+
+**Speed.** The SRAM is 8 bits wide and gives a 32-bit word in 11 cycles. The instruction cache hides that for code, but not for data:
+
+| Cycles | All on the FPGA | `CODE=sram` | `DATA=sram` |
+| --- | ---: | ---: | ---: |
+| CRC-32 of 4 KB, bit by bit | 688,151 | 688,151 | 704,547 |
+| `memcpy` of 4 KB | 11,984 | 11,984 | 34,534 |
+| `qsort` of 1,024 words | 708,189 | 708,195 | 1,125,037 |
+
+**Flash.** The FPGA loads its design from the first 2.1 MB at power-up. From `0x22_0000` on it is yours:
+
+- **Data:** call `flash_setup()`, then read through the `FLASH` pointer. `flash_erase()` clears a 4 KB sector and `flash_write()` fills erased flash. Both refuse addresses in the FPGA's part.
+- **Programs:** `just neorv32_mcu store <program>` puts one at `0x22_0000`. The bootloader copies it to where it runs and starts it 8 s after each reset, unless you press a key in the console. It takes the space from there up, so keep data near the end.
+
+With the FPGA design in the flash too (`just cmod_a7 flash neorv32_mcu`), the board starts a stored program without a computer. `just cmod_a7 program` still replaces the design until the power goes. The bootloader is NEORV32's own, built with this flash's address. **Don't swap in the stock one:** it stores programs at 4 MB, which on this chip wraps around to address 0 and erases the FPGA's part.
+
+**Analog inputs.** `xadc_pin_mv(XADC_PIN15)` gives the voltage at DIP pin 15 in mV, from 0 to 3300; pin 16 works the same. The XADC converts all the time and averages 16 samples. Use UG480's registers through the `XADC` pointer for anything else.
+
 ## Design
 
 | File | |
 | --- | --- |
-| [`cmod_a7/build.tcl`](cmod_a7/build.tcl) | The Vivado project: sources, runs, timing check |
-| [`cmod_a7/top.vhd`](cmod_a7/top.vhd) | Clock, processor configuration, pins |
+| [`cmod_a7/build.tcl`](cmod_a7/build.tcl) | The Vivado project: version, sources, strategy, runs, timing check |
+| [`cmod_a7/top.vhd`](cmod_a7/top.vhd) | Clock, processor configuration, XADC, flash pins |
+| [`async_sram`](../../hdl/io/async_sram/README.md), [`cmod_a7/sram.xdc`](cmod_a7/sram.xdc) | SRAM controller, and the timing of its pins |
+| [`axil_sysid`](../../hdl/axi/axil_sysid/README.md), [`cmod_a7/xbus_sysid.sv`](cmod_a7/xbus_sysid.sv) | System ID registers, on the processor's bus |
+| [`cmod_a7/bscane2_dtm.vhd`](cmod_a7/bscane2_dtm.vhd), [`cmod_a7/openocd.cfg`](cmod_a7/openocd.cfg) | Debugger connection |
+| [`cmod_a7/cpu.xdc`](cmod_a7/cpu.xdc) | Puts the CPU's registers in LUTs, for speed |
 | [`cmod_a7/pins.xdc`](cmod_a7/pins.xdc) | Header pins. On-board ones are in the board's `cmod_a7.xdc` |
 | [`sw/Makefile`](sw/Makefile) | C compiler flags. The CPU extensions and memory sizes must match `top.vhd` |
 | [`sw/hello_rust/`](sw/hello_rust) | For Rust, the same is in `.cargo/config.toml` and `memory.x`, and the clock in `Cargo.toml` |
-| [`neorv32_mcu.just`](neorv32_mcu.just) | Build, upload, console |
+| [`neorv32_mcu.just`](neorv32_mcu.just) | Build, upload, store, console, debug |
 
-It uses 3,284 LUTs (32%), 2,496 flip-flops (12%), 4 DSP48s and 22 of the 25 block RAMs. The slowest path has 0.9 ns to spare.
-
-**To change the microcontroller**, edit the generics in `top.vhd`: [`neorv32_top.vhd`](https://github.com/stnolting/neorv32/blob/v1.13.9/rtl/core/neorv32_top.vhd) lists them all.
+**To change the microcontroller**, edit the generics in `top.vhd`: [`neorv32_top.vhd`](https://github.com/stnolting/neorv32/blob/v1.13.9/rtl/core/neorv32_top.vhd) lists them all. The comment at the clock there says what else depends on its frequency. The version is in `build.tcl`.
 
 **The random number generator** is [neoTRNG](https://github.com/stnolting/neoTRNG) 3.4. It has no submodule of its own because NEORV32 includes it, in `neorv32_trng.vhd`. It has the default size: three ring oscillators, of 5, 7 and 9 inverters.
 
 ## Verification
 
-[`test_neorv32_mcu.py`](test_neorv32_mcu.py) programs an attached board, uploads `hello` and `hello_rust`, and checks that random numbers come back at the right pace: `uv run pytest apps/neorv32_mcu`, after `just cmod_a7 build neorv32_mcu`.
+[`test_neorv32_mcu.py`](test_neorv32_mcu.py) programs an attached board, uploads `hello` and `hello_rust`, checks that random numbers come back at the right pace, checks that the system ID is that of the last build, tests the SRAM, flash and XADC with `board`, runs a program from the SRAM, and debugs `hello` with a breakpoint and a watchpoint: `uv run pytest apps/neorv32_mcu`, after `just cmod_a7 build neorv32_mcu`.
 
-On the board, `demo_trng` gives about 516 KB/s of random bytes and passes its two NIST SP 800-90B health tests (a few seconds each). Its histogram of 4,194,304 bytes is as even as chance allows: chi-squared 275 with 255 degrees of freedom. That is a sanity check, not a certification for cryptography.
+On the board, `demo_trng` gives about 445 KB/s of random bytes and passes its two NIST SP 800-90B health tests (a few seconds each). Five of its histograms, 20,971,520 bytes in all, are as even as chance allows: chi-squared 240 with 255 degrees of freedom. That is a sanity check, not a certification for cryptography.
+
+The SRAM took 40 passes of random patterns over all 512 KB at 120 MHz without an error, on one board at 40 °C.

@@ -12,7 +12,6 @@ boards/pluto/
 ├── fpga_load.sh         # runs on the PLUTO: unbind PL drivers → program FPGA → rebind
 ├── smoke.sh             # runs on the PLUTO: FPGA programmed, IIO devices probed, RX DMA live
 ├── sysid.sh             # runs on the PLUTO: decode the system ID registers
-├── util.py              # `just pluto util`: resource table of an app's last build → its README
 ├── console.py           # serial console helper (power micro-USB), used by `uboot-ram` and `console`
 ├── pluto.its            # FIT layout of pluto.frm: kernel, device tree, rootfs, bitstream; signed configuration
 ├── pluto-stock.its      # the same image laid out for ADI's stock U-Boot (unsigned)
@@ -71,7 +70,7 @@ just pluto sysid          # which design is running: version, Git commit, build 
   - Devices that the new design has no block for stay without a driver, which would otherwise take a bus error in the kernel. The script reads each device's first register to find out.
   - The result is lost on power cycle, when the flashed firmware's bitstream comes back.
   - It also resets the XADC, so `xadc`'s `vrefp` and `voltage8` read 0 until the next boot. The other channels keep working.
-- **`util`** (`just pluto util <app>`) writes the last build's resource use into the app's README.
+- **`util`** (`just pluto util <app>`) writes the last build's resource use into the app's README, with [`boards/util.py`](../util.py).
 - **`sysid`** reads the [system ID registers](../../hdl/axi/axil_sysid/README.md) at `0x45000000`. ADI's design has none.
 - **`smoke`** (also run on its own) checks that the FPGA manager reports `operating`, the AD9361 IIO devices are probed, and a 16k-sample RX capture over DMA returns live samples.
 

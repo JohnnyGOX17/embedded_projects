@@ -90,7 +90,7 @@ build design="base":
 
 # Update the resource table in apps/<design>/README.md from its last build
 util design:
-    @cd {{ root }} && uv run python {{ source_directory() }}/util.py {{ design }}
+    @cd {{ root }} && uv run python boards/util.py pluto {{ design }}
 
 # Program the running PLUTO's FPGA with build/pluto/<design> (no reboot; a power cycle restores the flashed one)
 load design="base": && smoke

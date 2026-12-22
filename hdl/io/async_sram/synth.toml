@@ -1,0 +1,14 @@
+# Vivado out-of-context synth + place & route for `just synth async_sram`; results go into README.md.
+# Schema: python/src/dsplib/synth.py.
+part = "xc7a15tcpg236-1" # CMOD A7, the board with the SRAM
+clock = "clk"
+period_ns = 8.333 # 120 MHz, the most the SRAM's timing allows
+
+[expect]
+RAMB18E1 = 0
+RAMB36E1 = 0
+DSP48E1 = 0
+
+[[config]]
+tag = "a19"
+parameters = { ADDR_W = 19 }

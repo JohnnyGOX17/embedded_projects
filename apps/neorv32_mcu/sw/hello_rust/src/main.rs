@@ -1,8 +1,10 @@
-//! `hello` in Rust, on Embassy: one task blinks LED1 while another prints a true random number every half second.
+//! `hello` in Rust, on Embassy: prints which FPGA design it runs on, then one task blinks LED1 while another prints a true
+//! random number every half second.
 #![no_std]
 #![no_main]
 
 mod drivers;
+mod sysid;
 
 use core::fmt::Write;
 use core::panic::PanicInfo;
@@ -32,6 +34,7 @@ async fn main(spawner: Spawner) {
     let mut uart = Uart0::new(BAUD);
     let hz = SysInfo::clock_freq();
     writeln!(uart, "\nhello from Rust on a NEORV32 at {hz} Hz").unwrap();
+    writeln!(uart, "{}", sysid::SysId).unwrap();
 
     let mut trng = Trng::new().await;
     loop {

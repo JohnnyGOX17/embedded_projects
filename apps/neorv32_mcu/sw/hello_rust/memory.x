@@ -1,4 +1,4 @@
-/* IMEM_SIZE and DMEM_SIZE in top.vhd */
+/* IMEM_SIZE and DMEM_SIZE in top.vhd. For a larger program, put either in the SRAM instead, 512K at 0x90000000 */
 MEMORY
 {
   IMEM : ORIGIN = 0x00000000, LENGTH = 64K

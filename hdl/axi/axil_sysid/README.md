@@ -36,7 +36,7 @@ source $repo/scripts/vivado/build_info.tcl
 write_build_info $repo 0.1.0 build_info.svh
 ```
 
-In the RTL, `` `include "build_info.svh" `` and pass each `` `BUILD_INFO_* `` macro to the parameter of the same name, as [`pluto_modem`](../../../apps/pluto_modem/pluto/top.sv) does. On a PLUTO, `just pluto sysid` decodes the registers.
+In the RTL, `` `include "build_info.svh" `` and pass each `` `BUILD_INFO_* `` macro to the parameter of the same name, as [`pluto_modem`](../../../apps/pluto_modem/pluto/top.sv) does. On a PLUTO, `just pluto sysid` decodes the registers. [`neorv32_mcu`](../../../apps/neorv32_mcu/README.md) has them on a CMOD A7, where its Rust program prints them.
 
 ## Interface
 

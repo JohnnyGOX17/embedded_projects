@@ -9,7 +9,7 @@ publish = false
 [dependencies]
 embassy-executor = { version = "0.9.1", features = ["arch-riscv32", "executor-thread"] }
 embassy-neorv32 = { version = "0.2.1", features = ["single-hart"] }
-embassy-time = { version = "0.5.0", features = ["tick-hz-100_000_000"] } # the CPU clock: CLOCK_FREQUENCY in top.vhd
+embassy-time = { version = "0.5.0", features = ["tick-hz-120_000_000"] } # the CPU clock: CLOCK_FREQUENCY in top.vhd
 riscv-rt = "0.17.0"
 
 [profile.release]
