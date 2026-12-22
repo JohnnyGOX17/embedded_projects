@@ -8,3 +8,12 @@
 &{/fpga-axi@0/cf-ad9361-dds-core-lpc@79024000} {
 	/delete-property/ adi,axi-interpolation-core-available;
 };
+
+/* No I2C, SPI or TDD controller either: a driver that touches their registers takes a bus error */
+/delete-node/ &{/fpga-axi@0/i2c@41600000};
+/delete-node/ &{/axi/spi@7C430000};
+/delete-node/ &{/axi/axi-tdd-0@7C440000};
+/delete-node/ &{/axi/iio_axi_tdd_0@0};
+
+/* Nor the header pins' switch between SPI and TDD, which this drives */
+/delete-node/ &{/one-bit-adc-dac@0};

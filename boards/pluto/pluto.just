@@ -88,6 +88,10 @@ build design="base":
     {{ root }}/scripts/with-vivado.sh bootgen -image bit2bin.bif -arch zynq -process_bitstream bin -w >/dev/null
     ls -l system_top.*
 
+# Update the resource table in apps/<design>/README.md from its last build
+util design:
+    @cd {{ root }} && uv run python {{ source_directory() }}/util.py {{ design }}
+
 # Program the running PLUTO's FPGA with build/pluto/<design> (no reboot; a power cycle restores the flashed one)
 load design="base": && smoke
     #!/usr/bin/env bash

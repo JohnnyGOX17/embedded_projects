@@ -89,14 +89,6 @@ third_party/plutosdr-fw/hdl/library/common/ad_mem_asym.v
 third_party/plutosdr-fw/hdl/library/util_axis_fifo/util_axis_fifo.v
 third_party/plutosdr-fw/hdl/library/util_axis_fifo/util_axis_fifo_address_generator.v
 
-# ADI axi_tdd
-third_party/plutosdr-fw/hdl/library/axi_tdd/axi_tdd_pkg.sv
-third_party/plutosdr-fw/hdl/library/axi_tdd/axi_tdd_channel.sv
-third_party/plutosdr-fw/hdl/library/axi_tdd/axi_tdd_counter.sv
-third_party/plutosdr-fw/hdl/library/axi_tdd/axi_tdd_regmap.sv
-third_party/plutosdr-fw/hdl/library/axi_tdd/axi_tdd_sync_gen.sv
-third_party/plutosdr-fw/hdl/library/axi_tdd/axi_tdd.sv
-
 # ADI channel pack/unpack, clock crossing and utilities
 third_party/plutosdr-fw/hdl/library/util_pack/util_pack_common/pack_ctrl.v
 third_party/plutosdr-fw/hdl/library/util_pack/util_pack_common/pack_interconnect.v
@@ -107,7 +99,6 @@ third_party/plutosdr-fw/hdl/library/util_pack/util_cpack2/util_cpack2.v
 third_party/plutosdr-fw/hdl/library/util_pack/util_upack2/util_upack2_impl.v
 third_party/plutosdr-fw/hdl/library/util_pack/util_upack2/util_upack2.v
 third_party/plutosdr-fw/hdl/library/util_cdc/sync_bits.v
-third_party/plutosdr-fw/hdl/library/util_cdc/sync_data.v
 third_party/plutosdr-fw/hdl/library/util_cdc/sync_event.v
 third_party/plutosdr-fw/hdl/library/util_cdc/sync_gray.v
 third_party/plutosdr-fw/hdl/library/common/ad_perfect_shuffle.v

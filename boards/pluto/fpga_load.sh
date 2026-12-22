@@ -2,7 +2,8 @@
 # Every driver on fabric registers (or, like ad9361, on PS SPI/GPIO routed through the fabric) is
 # unbound first so nothing touches the PL mid-load, then rebound so the AD9361 is reset, re-initialized
 # and its LVDS interface retuned against the new bitstream.
-# shortcut: this list is the stock ADI design's; a design that adds a driver on PL needs its device added here.
+# shortcut: this list is ADI's stock design's; a design that adds a driver on PL needs its device added here. One that
+# leaves blocks out needs no change: a device whose registers don't answer is left without a driver.
 set -e
 
 # named after its device-tree bus node: amba: on ADI's release image, axi: on our Yocto build
@@ -19,7 +20,7 @@ platform xilinx_spi 7c430000.spi
 platform xiic-i2c 41600000.i2c"
 
 echo "$devices" | while read -r bus drv dev; do
-    [ -e "/sys/bus/$bus/devices/$dev/driver" ] && echo "$dev" > "/sys/bus/$bus/drivers/$drv/unbind"
+    [ ! -e "/sys/bus/$bus/devices/$dev/driver" ] || echo "$dev" > "/sys/bus/$bus/drivers/$drv/unbind"
 done
 echo "unbound PL drivers"
 
@@ -29,6 +30,28 @@ echo dsplib.bit.bin > $mgr/firmware
 state=$(cat $mgr/state)
 echo "fpga0: $state"
 [ "$state" = operating ] || { echo "FPGA load failed"; exit 1; }
+
+# Platform devices are named after their register address. If this design has no block there, devmem gets a bus error, but
+# a driver would take it inside the kernel.
+answers() {
+    case $1 in
+    spi*) ;;  # the AD9361 itself, on a PS SPI
+    *:iio_axi_tdd*) devmem 0x7c440000 ;;  # stands in for axi_tdd
+    *) devmem "0x${1%%.*}" ;;
+    esac >/dev/null 2>&1
+}
+# Keep the devices this design has. The override also stops the kernel from binding the others by itself.
+devices=$(echo "$devices" | while read -r bus drv dev; do
+    override=/sys/bus/$bus/devices/$dev/driver_override
+    [ -e "$override" ] || continue  # not in the device tree
+    if answers "$dev"; then
+        echo > "$override"
+        echo "$bus $drv $dev"
+    else
+        echo none > "$override"
+        echo "not in this design, left without a driver: $dev" >&2
+    fi
+done)
 
 # a supplier's bind can auto-probe its consumers, so only bind what is still unbound
 echo "$devices" | sed -n '1!G;h;$p' | while read -r bus drv dev; do

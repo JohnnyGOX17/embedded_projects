@@ -1,6 +1,6 @@
 # PL pins, PLUTO Rev. C/D schematic. The PS7 IP places its own DDR and MIO pins.
 
-set_property IOSTANDARD LVCMOS18 [get_ports {rx_* tx_* enable txnrx gpio_* spi_* pl_gpio*}]
+set_property IOSTANDARD LVCMOS18 [get_ports {rx_* tx_* enable txnrx gpio_* spi_*}]
 
 # AD9361 digital interface: full-port CMOS, single data rate per port, port-swapped (SWAP = 1)
 set_property PACKAGE_PIN L12 [get_ports rx_clk_in]
@@ -55,12 +55,6 @@ set_property PACKAGE_PIN E13 [get_ports spi_mosi]
 set_property PACKAGE_PIN F12 [get_ports spi_miso]
 set_property PULLTYPE PULLUP [get_ports spi_csn]
 
-# Header pins: 0-2 SPI (or Phaser TX data, burst and mux out), 3 I2C SDA, 4 I2C SCL
-set_property PACKAGE_PIN K13 [get_ports pl_gpio0]
-set_property PACKAGE_PIN M12 [get_ports pl_gpio1]
-set_property PACKAGE_PIN R10 [get_ports pl_gpio2]
-set_property PACKAGE_PIN N14 [get_ports pl_gpio3]
-set_property PACKAGE_PIN M14 [get_ports pl_gpio4]
-set_property PULLTYPE PULLUP [get_ports {pl_gpio3 pl_gpio4}]
+# PL_GPIO0-4 on the header, unused: K13, M12, R10, N14, M14
 
 set_property BITSTREAM.GENERAL.COMPRESS TRUE [current_design]

@@ -3,9 +3,10 @@
 //   RX: axi_ad9361 -> util_cpack2 -> axi_dmac -> m_rx
 //   TX: m_tx -> axi_dmac -> util_upack2 -> axi_ad9361
 //
-// Left out: the second channel (1R1T only), the x8 FIRs, and axi_ad9361's DC filter, IQ correction and DDS tones.
+// Left out: the second channel (1R1T only), the x8 FIRs, axi_tdd, and axi_ad9361's DC filter, IQ correction, DDS tones
+// and TDD control.
 //
-// The sample side of everything runs on l_clk, the AD9361's data clock. axi_tdd can gate the start of both DMAs.
+// The sample side of everything runs on l_clk, the AD9361's data clock.
 `include "axi_assign.svh"
 
 // The memory side of an axi_dmac. The core drives the direction it doesn't use to idle.
@@ -50,7 +51,6 @@ module radio (
     axil_if.s s_ad9361,
     axil_if.s s_rx_dma,
     axil_if.s s_tx_dma,
-    axil_if.s s_tdd,
 
     // PS memory: AXI3 (4-bit len), ID 0 only
     axi4_if.m m_rx,
@@ -68,13 +68,9 @@ module radio (
     output logic enable,
     output logic txnrx,
 
-    // AD9361 state control from PS GPIO, used while the core's own TDD control is off
+    // AD9361 state control from PS GPIO
     input logic up_enable,
-    input logic up_txnrx,
-
-    // axi_tdd: external frame trigger, and channel 0 out
-    input logic tdd_sync,
-    output logic tdd_out
+    input logic up_txnrx
 );
 
     // l_clk domain. 0 = I, 1 = Q.
@@ -82,8 +78,6 @@ module radio (
     logic [1:0] adc_enable, adc_valid, dac_enable, dac_valid;
     logic [15:0] adc_data[2], dac_data[2];
     logic adc_overflow, dac_underflow;
-    logic [2:0] tdd_channel;
-    assign tdd_out = tdd_channel[0];
 
     axi_ad9361 #(
         .FPGA_TECHNOLOGY(1),  // these four: 7 series, Zynq, speed grade -1, CLG package (adi_xilinx_device_info_enc.tcl)
@@ -93,6 +87,7 @@ module radio (
         .CMOS_OR_LVDS_N(1),
         .ADC_INIT_DELAY(21),
         .MODE_1R1T(1),
+        .TDD_DISABLE(1),
         .ADC_DCFILTER_DISABLE(1),  // the AD9361 corrects DC offset and quadrature itself
         .ADC_IQCORRECTION_DISABLE(1),
         .DAC_IQCORRECTION_DISABLE(1),
@@ -119,18 +114,6 @@ module radio (
         .s_axi_aclk(clk), .s_axi_aresetn(!rst), `AXIL_PORTS(s_axi, s_ad9361, 16)
     );
 
-    axi_tdd #(
-        .CHANNEL_COUNT(3),
-        .DEFAULT_POLARITY(8'b110),  // idle high on the DMA sync channels, so they run freely with TDD off
-        .SYNC_INTERNAL(0),
-        .SYNC_EXTERNAL(1),
-        .SYNC_EXTERNAL_CDC(1),
-        .SYNC_COUNT_WIDTH(0)
-    ) u_tdd (
-        .clk(l_clk), .resetn(!l_rst), .sync_in(tdd_sync), .sync_out(), .tdd_channel,
-        .s_axi_aclk(clk), .s_axi_aresetn(!rst), `AXIL_PORTS(s_axi, s_tdd, 10)
-    );
-
     // RX
     logic rx_packed_valid, rx_packed_overflow;
     logic [31:0] rx_packed;
@@ -149,14 +132,13 @@ module radio (
         .DMA_DATA_WIDTH_SRC(32),
         .DMA_TYPE_DEST(0),
         .CYCLIC(0),
-        .SYNC_TRANSFER_START(1),
         .ASYNC_CLK_DEST_REQ(0),  // memory and register sides share clk
         .DMA_AXI_PROTOCOL_DEST(1),  // AXI3
         .DMA_AXI_ADDR_WIDTH(29),
         .ALLOW_ASYM_MEM(1)
     ) u_rx_dma (
         .fifo_wr_clk(l_clk), .fifo_wr_en(rx_packed_valid), .fifo_wr_din(rx_packed),
-        .fifo_wr_overflow(rx_packed_overflow), .sync(tdd_channel[1]), .irq(rx_dma_irq),
+        .fifo_wr_overflow(rx_packed_overflow), .sync(1'b1), .irq(rx_dma_irq),
         `DMAC_AXI_PORTS(m_dest_axi, m_rx),
         .s_axi_aclk(clk), .s_axi_aresetn(!rst), `AXIL_PORTS(s_axi, s_rx_dma, 11)
     );
@@ -171,14 +153,13 @@ module radio (
         .DMA_TYPE_DEST(1),
         .DMA_DATA_WIDTH_DEST(32),
         .CYCLIC(1),
-        .SYNC_TRANSFER_START(1),
         .ASYNC_CLK_REQ_SRC(0),  // memory and register sides share clk
         .DMA_AXI_PROTOCOL_SRC(1),  // AXI3
         .DMA_AXI_ADDR_WIDTH(29),
         .ALLOW_ASYM_MEM(1)
     ) u_tx_dma (
         .m_axis_aclk(l_clk), .m_axis_valid(tx_packed_valid), .m_axis_ready(tx_packed_ready),
-        .m_axis_data(tx_packed), .sync(tdd_channel[2]), .irq(tx_dma_irq),
+        .m_axis_data(tx_packed), .sync(1'b1), .irq(tx_dma_irq),
         `DMAC_AXI_PORTS(m_src_axi, m_tx),
         .s_axi_aclk(clk), .s_axi_aresetn(!rst), `AXIL_PORTS(s_axi, s_tx_dma, 11)
     );

@@ -1,9 +1,9 @@
-// ADALM PLUTO (Rev. C/D) top level: Zynq PS, the register bus, the AD9361 radio and the header pins.
+// ADALM PLUTO (Rev. C/D) top level: Zynq PS, the register bus and the AD9361 radio.
 //
 // NOTE: this is a much simplified shell of ADI's stock v0.40 example (hdl/projects/pluto), to leave room for our DSP. It
-// is RTL instead of a block design, and radio.sv leaves out what our modem doesn't use, listed there; for a second
-// channel or rates below 2.083 MSPS through FPGA filters, see boards/pluto/base. What is left keeps ADI's register
-// addresses and interrupts, so their kernel drivers fit. The system ID is new.
+// is RTL instead of a block design. Nothing drives the PL_GPIO header pins (I2C, SPI and TDD in ADI's design), and
+// radio.sv leaves out what our modem doesn't use, listed there. For any of those, see boards/pluto/base. What is left
+// keeps ADI's register addresses and interrupts, so their kernel drivers fit. The system ID is new.
 `include "axi_assign.svh"
 `include "build_info.svh"  // generated for each build by scripts/vivado/build_info.tcl
 
@@ -71,14 +71,7 @@ module top (
     output logic spi_csn,
     output logic spi_clk,
     output logic spi_mosi,
-    input logic spi_miso,
-
-    // PL_GPIO header pins: SPI and I2C, or the TDD signals of ADI's Phaser on 0-2
-    output logic pl_gpio0,
-    input logic pl_gpio1,
-    inout wire pl_gpio2,
-    inout wire pl_gpio3,
-    inout wire pl_gpio4
+    input logic spi_miso
 );
 
     logic clk, clk_200m, fclk_rstn, rst;
@@ -92,23 +85,17 @@ module top (
 
     // Register bus: GP0 (AXI3) -> AXI4-Lite -> one 64 KiB window per block
     typedef enum int {
-        PL_I2C,
         SYSID,
         AD9361,
         RX_DMA,
         TX_DMA,
-        PL_SPI,
-        TDD,
         N_REGS
     } reg_t;
     localparam logic [31:0] BASE[N_REGS] = '{
-        PL_I2C: 32'h4160_0000,
         SYSID:  32'h4500_0000,
         AD9361: 32'h7902_0000,
         RX_DMA: 32'h7C40_0000,
-        TX_DMA: 32'h7C42_0000,
-        PL_SPI: 32'h7C43_0000,
-        TDD:    32'h7C44_0000
+        TX_DMA: 32'h7C42_0000
     };
 
     axi4_if #(.ADDR_W(32), .DATA_W(32), .ID_W(12)) gp0 ();
@@ -133,50 +120,22 @@ module top (
     // Radio
     axi4_if #(.ADDR_W(29), .DATA_W(64)) hp1 (), hp2 ();
     logic [17:0] gpio_i, gpio_o, gpio_t;
-    logic rx_dma_irq, tx_dma_irq, tdd_sync, tdd_out;
+    logic rx_dma_irq, tx_dma_irq;
 
     radio u_radio (
         .clk, .rst, .clk_200m,
-        .s_ad9361(regs[AD9361]), .s_rx_dma(regs[RX_DMA]), .s_tx_dma(regs[TX_DMA]), .s_tdd(regs[TDD]),
+        .s_ad9361(regs[AD9361]), .s_rx_dma(regs[RX_DMA]), .s_tx_dma(regs[TX_DMA]),
         .m_rx(hp1), .m_tx(hp2), .rx_dma_irq, .tx_dma_irq,
         .rx_clk_in, .rx_frame_in, .rx_data_in, .tx_clk_out, .tx_frame_out, .tx_data_out, .enable, .txnrx,
-        .up_enable(gpio_o[15]), .up_txnrx(gpio_o[16]),
-        .tdd_sync, .tdd_out
+        .up_enable(gpio_o[15]), .up_txnrx(gpio_o[16])
     );
-
-    // Header pins
-    logic i2c_irq, sda_i, sda_o, sda_t, scl_i, scl_o, scl_t;
-    logic spi_irq, pl_spi_clk, pl_spi_mosi;
-    logic phaser;  // PS GPIO: Phaser's signals on pins 0-2 instead of SPI
-    assign phaser = gpio_o[14];
-
-    pl_i2c u_pl_i2c (
-        .s_axi_aclk(clk), .s_axi_aresetn(!rst), `AXIL_PORTS(s_axi, regs[PL_I2C], 9),
-        .iic2intc_irpt(i2c_irq), .gpo(),
-        .sda_i, .sda_o, .sda_t, .scl_i, .scl_o, .scl_t
-    );
-    ad_iobuf #(.DATA_WIDTH(2)) u_i2c_io (
-        .dio_t({scl_t, sda_t}), .dio_i({scl_o, sda_o}), .dio_o({scl_i, sda_i}), .dio_p({pl_gpio4, pl_gpio3})
-    );
-
-    pl_spi u_pl_spi (
-        .s_axi_aclk(clk), .s_axi_aresetn(!rst), `AXIL_PORTS(s_axi, regs[PL_SPI], 7),
-        .ext_spi_clk(clk), .ip2intc_irpt(spi_irq),
-        .sck_i(1'b0), .sck_o(pl_spi_clk), .sck_t(),
-        .ss_i(1'b1), .ss_o(), .ss_t(),
-        .io0_i(1'b0), .io0_o(pl_spi_mosi), .io0_t(),
-        .io1_i(pl_gpio1 && !phaser), .io1_o(), .io1_t()
-    );
-    assign pl_gpio0 = phaser ? tdd_out : pl_spi_mosi;
-    assign tdd_sync = pl_gpio1 && phaser;
-    ad_iobuf #(.DATA_WIDTH(1)) u_gpio2_io (.dio_t(phaser), .dio_i(pl_spi_clk), .dio_o(gpio_i[17]), .dio_p(pl_gpio2));
 
     // AD9361 control and status on PS GPIO
     ad_iobuf #(.DATA_WIDTH(14)) u_gpio_io (
         .dio_t(gpio_t[13:0]), .dio_i(gpio_o[13:0]), .dio_o(gpio_i[13:0]),
         .dio_p({gpio_resetb, gpio_en_agc, gpio_ctl, gpio_status})
     );
-    assign gpio_i[16:14] = gpio_o[16:14];
+    assign gpio_i[17:14] = {1'b0, gpio_o[16:14]};
 
     sys_ps7 u_ps7 (
         .MIO(mio), .PS_CLK(ps_clk), .PS_PORB(ps_porb), .PS_SRSTB(ps_srstb),
@@ -186,7 +145,7 @@ module top (
         .DDR_DRSTB(ddr_reset_n), .DDR_VRN(ddr_vrn), .DDR_VRP(ddr_vrp),
 
         .FCLK_CLK0(clk), .FCLK_CLK1(clk_200m), .FCLK_RESET0_N(fclk_rstn),
-        .IRQ_F2P({i2c_irq, 1'b0, rx_dma_irq, tx_dma_irq, spi_irq, 11'b0}),
+        .IRQ_F2P({2'b0, rx_dma_irq, tx_dma_irq, 12'b0}),
         .GPIO_I(gpio_i), .GPIO_O(gpio_o), .GPIO_T(gpio_t),
         .USB0_VBUS_PWRFAULT(1'b0), .USB0_VBUS_PWRSELECT(), .USB0_PORT_INDCTL(),
 

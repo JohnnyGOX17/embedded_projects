@@ -1,5 +1,5 @@
-# AMD IP with no RTL source: the Zynq PS and the header-pin I2C/SPI controllers. Settings match ADI's v0.40 design
-# (hdl/projects/pluto/system_bd.tcl), so the kernel and FSBL built for it work unchanged. Sourced by build.tcl.
+# AMD IP with no RTL source: the Zynq PS. Its settings match ADI's v0.40 design (hdl/projects/pluto/system_bd.tcl), so
+# the kernel and FSBL built for it work unchanged. Sourced by build.tcl.
 
 proc ip {type name config} {
     create_ip -vendor xilinx.com -library ip -name $type -module_name $name
@@ -63,7 +63,3 @@ ip processing_system7 sys_ps7 {
 }
 # Synthesize it with the design: that takes no longer, and synthesis then sees the PS clocks
 set_property generate_synth_checkpoint false [get_files sys_ps7.xci]
-
-# On the PL_GPIO header pins
-ip axi_iic      pl_i2c {AXI_ACLK_FREQ_MHZ 100.0}
-ip axi_quad_spi pl_spi {C_USE_STARTUP 0 C_NUM_SS_BITS 1 C_SCK_RATIO 8}

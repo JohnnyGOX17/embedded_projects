@@ -2,17 +2,16 @@
 # build/pluto/pluto_modem/. To look inside afterwards: vivado project/pluto_modem.xpr
 
 set name           pluto_modem
-set version        0.2.0  ;# major.minor.patch, read back from the system ID registers
+set version        0.3.0  ;# major.minor.patch, read back from the system ID registers
 set part           xc7z010clg225-1
-set synth_strategy "Vivado Synthesis Defaults"
-set impl_strategy  "Vivado Implementation Defaults"
+set synth_strategy Flow_AreaOptimized_high  ;# timing has room to spare, so save area: comparison in the app's README
+set impl_strategy  Area_Explore
 set jobs           8
 
 set src  [file dirname [file normalize [info script]]]
 set repo [file normalize $src/../../..]
 
 create_project -force $name project -part $part
-config_ip_cache -use_cache_location [file normalize ip_cache]  ;# rebuilds skip IP that hasn't changed
 
 # Sources
 source $repo/scripts/vivado/build_info.tcl
@@ -41,9 +40,9 @@ proc run {name} {
     wait_on_run $name
     if {[get_property PROGRESS [get_runs $name]] ne "100%"} { error "$name failed: [get_property DIRECTORY [get_runs $name]]/runme.log" }
 }
-# pl_spi's data inputs reach pins through logic, or not at all, so its IOB hint can't apply
-set_msg_config -id {Place 30-73} -string pl_spi -new_severity WARNING
 set_property strategy $synth_strategy [get_runs synth_1]
+# The strategy's own value, 1, saves a few more LUTs, but its many control sets leave flip-flops in used slices unusable
+set_property STEPS.SYNTH_DESIGN.ARGS.CONTROL_SET_OPT_THRESHOLD 4 [get_runs synth_1]
 set_property strategy $impl_strategy [get_runs impl_1]
 run synth_1
 run impl_1
