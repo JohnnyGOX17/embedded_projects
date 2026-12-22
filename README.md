@@ -6,7 +6,7 @@ A monorepo sandbox for FPGA and embedded systems work, taking an idea from exper
 - **Boards** (`boards/<board>/`): everything tied to one dev kit, such as the [ADALM PLUTO](boards/pluto/README.md) SDR (Zynq-7010 + AD9363) or a [Digilent CMOD A7](boards/cmod_a7/README.md) (Artix-7): base FPGA designs, boot chain and OS, and the recipes that build, program and smoke-test the hardware.
 - **Apps** (`apps/<app>/`): end-to-end systems built from blocks on a board, e.g. a full modem on the PLUTO with its own FPGA design, embedded SW and firmware image. See [apps/README.md](apps/README.md).
 
-Being one repo, an app uses blocks and board support by path at whatever revision is checked out, with no submodules or packages to keep in step (the only submodule is vendor code: ADI's PLUTO firmware). Every block, board and app is driven through the same `just` recipes, so people and AI tools can create, modify and deploy them quickly.
+Being one repo, an app uses blocks and board support by path at whatever revision is checked out, with no submodules or packages to keep in step (the only submodules are third-party code: ADI's PLUTO firmware and the NEORV32 processor). Every block, board and app is driven through the same `just` recipes, so people and AI tools can create, modify and deploy them quickly.
 
 ## Repo Layout
 
@@ -42,7 +42,9 @@ embedded_projects/
 │   ├── pluto/               # ADALM PLUTO: `just pluto ...`; base/ (ADI reference design), os/ (Yocto), boot/
 │   └── cmod_a7/             # Digilent CMOD A7-15T: `just cmod_a7 ...`; base/ (NCO LED demo), pin constraints
 ├── apps/<app>/              # end-to-end systems: <board>/ FPGA design, sw/, OS additions, system tests
-├── third_party/plutosdr-fw/ # submodule: ADI PLUTO firmware @ v0.40 (pins ADI hdl, linux, u-boot, buildroot)
+├── third_party/             # submodules
+│   ├── plutosdr-fw/         # ADI PLUTO firmware @ v0.40 (pins ADI hdl, linux, u-boot, buildroot)
+│   └── neorv32/             # NEORV32 RISC-V processor @ v1.13.9, with its SW library
 ├── docs/
 └── build/                   # gitignored: sim, synth, board and app build outputs
 ```
@@ -144,5 +146,5 @@ just pluto load base      # reprogram the running PLUTO's FPGA in seconds, then 
 
 ## Apps
 
-An app is an end-to-end system in `apps/<app>/`. Its design for a board builds with that board's recipes under the app's name, e.g. `just pluto build <app>` builds `apps/<app>/pluto/`. Conventions are in [apps/README.md](apps/README.md).
+An app is an end-to-end system in `apps/<app>/`. Its design for a board builds with that board's recipes under the app's name, e.g. `just pluto build <app>` builds `apps/<app>/pluto/`, and `just cmod_a7 build <app>` builds `apps/<app>/cmod_a7/`. Conventions are in [apps/README.md](apps/README.md).
 

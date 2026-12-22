@@ -4,6 +4,9 @@ set dotenv-load  # .env holds machine-local settings, e.g. VIVADO_SETTINGS
 mod pluto 'boards/pluto/pluto.just'
 mod cmod_a7 'boards/cmod_a7/cmod_a7.just'
 
+# Apps with recipes of their own
+mod neorv32_mcu 'apps/neorv32_mcu/neorv32_mcu.just'
+
 # Check system tools are installed (see README Prerequisites)
 doctor:
     #!/usr/bin/env bash

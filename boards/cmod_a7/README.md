@@ -15,7 +15,7 @@ boards/cmod_a7/
     └── top.sv           # module `top`; port names match cmod_a7.xdc
 ```
 
-A design declares only the board ports it uses. Constraints on undeclared ports are skipped, and a declared port that is missing from `cmod_a7.xdc` fails at bitgen as unconstrained. The 48 DIP header pins, the SRAM and the XADC inputs are not in `cmod_a7.xdc` yet: copy them from [Digilent's master XDC](https://github.com/Digilent/digilent-xdc/blob/master/Cmod-A7-Master.xdc) when a design needs them. An app's design for this board goes in `apps/<app>/cmod_a7/`, with the same shape.
+A design declares only the board ports it uses. Constraints on undeclared ports are skipped, and a declared port that is missing from `cmod_a7.xdc` fails at bitgen as unconstrained. The 48 DIP header pins, the SRAM and the XADC inputs are not in `cmod_a7.xdc` yet: copy them from [Digilent's master XDC](https://github.com/Digilent/digilent-xdc/blob/master/Cmod-A7-Master.xdc) when a design needs them. An app's design for this board goes in `apps/<app>/cmod_a7/`, with the same shape. A design that needs more than a source list (its own constraints, a VHDL library) has its own `build.tcl` instead of `files.f`, like [`neorv32_mcu`](../../apps/neorv32_mcu/cmod_a7/build.tcl).
 
 ## Usage
 

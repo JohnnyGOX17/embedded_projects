@@ -10,9 +10,12 @@ build design="base":
     set -euo pipefail
     src={{ root }}/boards/cmod_a7/{{ design }} out={{ root }}/build/cmod_a7/{{ design }}
     [[ -d $src ]] || src={{ root }}/apps/{{ design }}/cmod_a7  # a board design wins over an app of the same name
-    [[ -f $src/files.f ]] || { echo "no design at boards/cmod_a7/{{ design }} or apps/{{ design }}/cmod_a7" >&2; exit 1; }
+    [[ -f $src/build.tcl || -f $src/files.f ]] || { echo "no design at boards/cmod_a7/{{ design }} or apps/{{ design }}/cmod_a7" >&2; exit 1; }
     mkdir -p $out && cd $out
-    {{ vivado }} -log vivado.log -source {{ source_directory() }}/build.tcl -tclargs $src {{ root }}
+    rm -f top.bit  # a failed build must not leave the old one to be programmed
+    script=$src/build.tcl  # a design's own project script, or the shared one
+    [[ -f $script ]] || script={{ source_directory() }}/build.tcl
+    {{ vivado }} -log vivado.log -source $script -tclargs $src {{ root }}
 
 # Program the FPGA over JTAG with build/cmod_a7/<design>/top.bit (lost on power cycle)
 program design="base":

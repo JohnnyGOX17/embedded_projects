@@ -20,7 +20,7 @@ synth.toml keys (top level, any of which a [[config]] may override; `expect` mer
     allow_drc     DRC rules to tolerate out of FORBID_DRC
     max_critical_warnings   default 0
 [[config]] keys: tag, top (module, default the block name), parameters (HDL generics), expect. `expect` maps an uppercase primitive
-REF_NAME (DSP48E1, RAMB18E1, ...) or a lowercase utilization group (lut, lutram, ff, bram, dsp)
+REF_NAME (DSP48E1, RAMB18E1, ...) or a lowercase utilization group (lut, lutram, ff, slice, bram, dsp)
 to an exact count or a {min, max} range.
 """
 
@@ -53,6 +53,7 @@ UTIL_ROWS = {
     "lut": "Slice LUTs",
     "lutram": "LUT as Memory",
     "ff": "Slice Registers",
+    "slice": "Slice",
     "bram": "Block RAM Tile",
     "dsp": "DSPs",
 }
