@@ -14,7 +14,7 @@ import os
 from cocotb_tools.runner import get_runner
 
 from dsplib import plot
-from dsplib.blocks import REPO, sources
+from dsplib.blocks import REPO, include_dirs, sources
 
 
 def run(
@@ -31,6 +31,7 @@ def run(
     runner = get_runner("verilator")
     runner.build(
         sources=sources(block),
+        includes=include_dirs(block),
         hdl_toplevel=toplevel or block,
         parameters=parameters,
         build_dir=build_dir,

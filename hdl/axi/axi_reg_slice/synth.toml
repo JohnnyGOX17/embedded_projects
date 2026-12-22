@@ -1,0 +1,30 @@
+# Vivado out-of-context synth + place & route for `just synth axi_reg_slice`; results go into README.md.
+# Schema: python/src/dsplib/synth.py. Part defaults to xc7z010clg225-1 (ADALM PLUTO).
+clock = "clk"
+period_ns = 4.0 # 250 MHz, the same target as the DSP blocks
+
+# ff min is the design itself: two payload registers plus s_ready and m_valid, per channel. The
+# LUT/FF ceilings are ~20% over the Vivado 2025.1 baseline, to absorb tool-version drift.
+[expect]
+RAMB18E1 = 0
+RAMB36E1 = 0
+DSP48E1 = 0
+lutram = 0 # the payload registers must stay flops
+
+[[config]]
+tag = "axis"
+top = "axis_reg_slice_flat"
+parameters = { DATA_W = 64, ID_W = 1, DEST_W = 1, USER_W = 1 }
+expect = { lut = { max = 48 }, ff = { min = 154, max = 185 } }
+
+[[config]]
+tag = "axil"
+top = "axil_reg_slice_flat"
+parameters = { ADDR_W = 32, DATA_W = 32 }
+expect = { lut = { max = 100 }, ff = { min = 294, max = 353 } }
+
+[[config]]
+tag = "axi4"
+top = "axi4_reg_slice_flat"
+parameters = { ADDR_W = 32, DATA_W = 64, ID_W = 4, USER_W = 1 }
+expect = { lut = { max = 184 }, ff = { min = 580, max = 696 } }

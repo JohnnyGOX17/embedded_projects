@@ -1,0 +1,11 @@
+hdl/axi/axi_if/axi_assign.svh
+hdl/axi/axi_if/axis_if.sv
+hdl/axi/axi_if/axil_if.sv
+hdl/axi/axi_if/axi4_if.sv
+hdl/common/skid_buffer.sv
+hdl/axi/axi_reg_slice/axis_reg_slice.sv
+hdl/axi/axi_reg_slice/axil_reg_slice.sv
+hdl/axi/axi_reg_slice/axi4_reg_slice.sv
+hdl/axi/axi_reg_slice/axis_reg_slice_flat.sv
+hdl/axi/axi_reg_slice/axil_reg_slice_flat.sv
+hdl/axi/axi_reg_slice/axi4_reg_slice_flat.sv

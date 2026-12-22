@@ -29,7 +29,7 @@ embedded_projects/
 │   └── tests/               # pure-Python model tests (no HDL)
 ├── hdl/
 │   ├── common/              # shared packages, primitives, utility modules
-│   └── <family>/            # a family of blocks: dsp/ (nco, fir), io/ (uart, spi)
+│   └── <family>/            # a family of blocks: dsp/ (nco, fir), io/ (uart, spi), axi/ (buses)
 │       └── <block>/         # any reusable block; names are unique across families
 │           ├── <block>.sv
 │           ├── files.f          # filelist, shared by Verilator, cocotb and Vivado
@@ -37,7 +37,7 @@ embedded_projects/
 │           ├── synth.toml       # Vivado target clock, parameter sets, expected primitive counts
 │           └── README.md        # algorithm (math), dataflow (mermaid), interface, synth results
 ├── rust/                    # one crate per SW kernel or driver (rust/fir/, rust/nco/, ...)
-├── scripts/vivado/          # synth.tcl: non-project, out-of-context synth + place & route
+├── scripts/vivado/          # synth.tcl: out-of-context synth + place & route; build_info.tcl: version header
 ├── boards/<board>/          # one dev kit each: <board>.just recipes, base FPGA designs, constraints, boot, OS
 │   ├── pluto/               # ADALM PLUTO: `just pluto ...`; base/ (ADI reference design), os/ (Yocto), boot/
 │   └── cmod_a7/             # Digilent CMOD A7-15T: `just cmod_a7 ...`; base/ (NCO LED demo), pin constraints

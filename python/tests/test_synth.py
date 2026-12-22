@@ -196,3 +196,11 @@ def test_stale_tracks_sources(tmp_path, monkeypatch):
 
     (d / "foo.sv").write_text("module foo; /* edit */ endmodule\n")
     assert [b for b, _ in synth.stale()] == ["foo"]
+
+
+def test_include_dirs(tmp_path, monkeypatch):
+    monkeypatch.setattr(blocks, "REPO", tmp_path)
+    d = tmp_path / "hdl" / "foo"
+    d.mkdir(parents=True)
+    (d / "files.f").write_text("hdl/inc/a.svh\nhdl/inc/b.svh\nhdl/foo/foo.sv\n")
+    assert blocks.include_dirs("foo") == [tmp_path / "hdl" / "inc"]

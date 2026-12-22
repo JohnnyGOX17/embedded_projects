@@ -64,24 +64,29 @@ ssh-key:
 ssh *cmd:
     {{ ssh }} "$@"
 
-# Vivado build of boards/pluto/<design>, or apps/<design>/pluto for an app, on the pinned ADI hdl → build/pluto/<design>/system_top.{xsa,bit,bit.bin}
+# Vivado build of boards/pluto/<design>, or apps/<design>/pluto for an app, on the pinned ADI hdl → build/pluto/<design>/system_top.{bit,bit.bin}
 build design="base":
     #!/usr/bin/env bash
     set -euo pipefail
     src={{ root }}/boards/pluto/{{ design }} out={{ root }}/build/pluto/{{ design }}
     [[ -d $src ]] || src={{ root }}/apps/{{ design }}/pluto  # a board design wins over an app of the same name
-    [[ -f $src/system_project.tcl ]] || { echo "no design at boards/pluto/{{ design }} or apps/{{ design }}/pluto" >&2; exit 1; }
+    [[ -f $src/build.tcl || -f $src/system_project.tcl ]] || { echo "no design at boards/pluto/{{ design }} or apps/{{ design }}/pluto" >&2; exit 1; }
     [[ -f {{ fw }}/hdl/projects/pluto/system_bd.tcl ]] || { echo "ADI hdl missing: run just pluto init" >&2; exit 1; }
-    mkdir -p $out
-    ln -sfn $src/* $out/  # make and Vivado run in $out, so the design directory only ever holds sources
-    ADI_HDL_DIR={{ fw }}/hdl {{ root }}/scripts/with-vivado.sh make -C $out
-    grep -q 'All user specified timing constraints are met' $out/timing_impl.log || { echo "timing not met: $out/timing_impl.log" >&2; exit 1; }
-    cp $out/pluto.sdk/system_top.xsa $out/
-    cd $out && unzip -o -q system_top.xsa system_top.bit
+    mkdir -p $out && cd $out
+    if [[ -f $src/build.tcl ]]; then  # RTL project: the script leaves system_top.bit here
+        rm -f system_top.bit{,.bin}  # a failed build must not leave the old one to be loaded
+        {{ root }}/scripts/with-vivado.sh vivado -mode batch -nojournal -log vivado.log -source $src/build.tcl
+    else  # ADI block design
+        ln -sfn $src/* $out/  # make and Vivado run in $out, so the design directory only ever holds sources
+        ADI_HDL_DIR={{ fw }}/hdl {{ root }}/scripts/with-vivado.sh make
+        grep -q 'All user specified timing constraints are met' timing_impl.log || { echo "timing not met: $out/timing_impl.log" >&2; exit 1; }
+        cp pluto.sdk/system_top.xsa .
+        unzip -o -q system_top.xsa system_top.bit
+    fi
     # the Zynq FPGA manager wants a byte-swapped .bin, not a .bit
     echo 'all:{ system_top.bit }' > bit2bin.bif
     {{ root }}/scripts/with-vivado.sh bootgen -image bit2bin.bif -arch zynq -process_bitstream bin -w >/dev/null
-    ls -l $out/system_top.{xsa,bit,bit.bin}
+    ls -l system_top.*
 
 # Program the running PLUTO's FPGA with build/pluto/<design> (no reboot; a power cycle restores the flashed one)
 load design="base": && smoke
@@ -95,6 +100,10 @@ load design="base": && smoke
 # Check the PLUTO's FPGA is programmed, its IIO devices probed and the RX DMA path returns live samples
 smoke:
     {{ ssh }} sh -s < {{ source_directory() }}/smoke.sh
+
+# Read which design the PLUTO's FPGA is running: its version, Git commit and build time
+sysid:
+    @{{ ssh }} sh -s < {{ source_directory() }}/sysid.sh
 
 # Firmware image: Yocto OS (boards/pluto/os, in kas-container; first run 1-2 h) + <design>'s bitstream → build/pluto/<design>/fw/pluto.{frm,dfu}
 fw design="base": _u-boot-tools
@@ -111,6 +120,13 @@ fw design="base": _u-boot-tools
     sign=()
     [[ -f {{ keys }}/dsplib-dev.key ]] && sign=(-k {{ keys }}) || echo "UNSIGNED: no {{ keys }}/dsplib-dev.key (just pluto keys)" >&2
     cd $out
+    # a design's own device tree changes, on top of the kernel's
+    dt={{ root }}/boards/pluto/{{ design }}/devicetree.dtsi
+    [[ -f $dt ]] || dt={{ root }}/apps/{{ design }}/pluto/devicetree.dtsi
+    if [[ -f $dt ]]; then
+        { dtc -q -I dtb -O dts zynq-pluto-sdr-revc.dtb; cat $dt; } > devicetree.dts
+        dtc -q -O dtb -o zynq-pluto-sdr-revc.dtb devicetree.dts
+    fi
     # pluto: for the U-Boot `just pluto boot` builds (signed); pluto-stock: for ADI's stock U-Boot
     {{ tools }}/mkimage -f pluto.its "${sign[@]}" pluto.itb >/dev/null
     {{ tools }}/mkimage -f pluto-stock.its pluto-stock.itb >/dev/null
@@ -152,7 +168,7 @@ boot design="base" fsbl="": _u-boot-tools
         {{ root }}/scripts/with-vivado.sh arm-none-eabi-ld -b binary --section-start=.data=0 -e 0 -o fsbl.elf fsbl.bin
         echo "FSBL from $src"
     else
-        [[ -f $xsa ]] || { echo "no $xsa: run just pluto build {{ design }}" >&2; exit 1; }
+        [[ -f $xsa ]] || { echo "no $xsa: run just pluto build {{ design }} (RTL designs have none: use base, whose PS settings they share)" >&2; exit 1; }
         {{ root }}/scripts/with-vivado.sh xsct {{ source_directory() }}/boot/fsbl.tcl $xsa $out/ws {{ source_directory() }}/boot/fsbl > xsct.log 2>&1 \
             || { tail -30 xsct.log >&2; exit 1; }
         cp -L ws/fsbl/Release/fsbl.elf .

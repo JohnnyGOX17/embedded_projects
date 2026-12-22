@@ -11,6 +11,7 @@ boards/pluto/
 ├── pluto.just           # `just pluto <recipe>`: loaded by the root justfile as a module
 ├── fpga_load.sh         # runs on the PLUTO: unbind PL drivers → program FPGA → rebind
 ├── smoke.sh             # runs on the PLUTO: FPGA programmed, IIO devices probed, RX DMA live
+├── sysid.sh             # runs on the PLUTO: decode the system ID registers
 ├── console.py           # serial console helper (power micro-USB), used by `uboot-ram` and `console`
 ├── pluto.its            # FIT layout of pluto.frm: kernel, device tree, rootfs, bitstream; signed configuration
 ├── pluto-stock.its      # the same image laid out for ADI's stock U-Boot (unsigned)
@@ -20,15 +21,17 @@ boards/pluto/
 │   ├── fsbl/                # Xilinx Zynq FSBL source (MIT), ours to edit; built against each design's XSA
 │   ├── fsbl.tcl             # xsct: BSP from the XSA + our FSBL sources → fsbl.elf
 │   └── boot.bif             # bootgen: FSBL + U-Boot (later: encryption/authentication attributes)
-└── <design>/            # one FPGA design per directory; base/ is ADI's reference design
+└── <design>/            # one FPGA design per directory; base/ is ADI's reference design, a block design
     ├── Makefile             # ADI project Makefile: LIB_DEPS + ADI's project-xilinx.mk
     ├── system_project.tcl   # Vivado project: part, top level, constraints
     └── system_bd.tcl        # block design: ADI's PLUTO design + this design's blocks
     (later) linux/ app/ test_<design>.py   # device tree + driver, userspace, hardware tests
-                         # an app's design, apps/<app>/pluto/, has this same shape
+                         # an app's design, apps/<app>/pluto/, has this shape or is an RTL project (below)
 ```
 
 Build outputs go to `build/pluto/<design>/` (gitignored), where the design's sources are symlinked in and ADI's Makefile and Vivado run. The design directory only ever holds sources.
+
+A design can instead be an **RTL project**, with no block design and no ADI build system: a directory with a `build.tcl`, which `build` runs in Vivado's batch mode and which leaves `system_top.bit` in the build directory. [`apps/pluto_modem`](../../apps/pluto_modem/README.md) is one, with the same blocks, addresses and interrupts as `base`; start new designs from it.
 
 Everything under `build/` comes back from the recipes on a fresh clone. These live outside git and don't:
 
@@ -39,7 +42,7 @@ Everything under `build/` comes back from the recipes on a fresh clone. These li
 ## Setup (once per machine)
 
 1. Point `.env` in the repo root at Vivado 2025.1: `VIVADO_SETTINGS=/path/to/Xilinx/2025.1/Vivado/settings64.sh`.
-2. `just pluto init` fetches plutosdr-fw and its `hdl` (about 55 MB, shallow). `just pluto init full` also fetches linux/u-boot/br2-external, which `fw` and `boot` need. Host packages (Ubuntu names): `sudo apt install podman dfu-util curl unzip usbutils gcc make bison flex libssl-dev`, then `uv tool install kas`.
+2. `just pluto init` fetches plutosdr-fw and its `hdl` (about 55 MB, shallow). `just pluto init full` also fetches linux/u-boot/br2-external, which `fw` and `boot` need. Host packages (Ubuntu names): `sudo apt install podman dfu-util device-tree-compiler curl unzip usbutils gcc make bison flex libssl-dev`, then `uv tool install kas`.
    - `fw` runs Yocto in a podman container. Its first run needs about 1-2 h and 80 GB under `build/pluto/yocto/`.
    - `fw` and `boot` build U-Boot's host tools (`mkimage`, `fdt_add_pubkey`, `mkenvimage`, `fit_check_sign`) from the pinned U-Boot into `build/pluto/u-boot-tools/`: seconds, once per pin. The distro's `u-boot-tools` lacks `fdt_add_pubkey`, and these match the U-Boot that checks the signatures.
 3. Plug in the PLUTO; it shows up as USB network `192.168.2.1`. Set `PLUTO_HOST` in `.env` if yours differs.
@@ -55,18 +58,21 @@ Everything under `build/` comes back from the recipes on a fresh clone. These li
 
 ```
 just test-hdl <block>     # simulate the block first (cocotb, bit-exact vs the dsplib model)
-just pluto build <design> # Vivado → build/pluto/<design>/system_top.{xsa,bit,bit.bin}; fails if timing is not met
+just pluto build <design> # Vivado → build/pluto/<design>/system_top.{bit,bit.bin}; fails if timing is not met
 just pluto load <design>  # reprogram the running PLUTO's FPGA (seconds; no reboot), then run `smoke`
+just pluto sysid          # which design is running: version, Git commit, build time
 ```
 
-- **`build`** runs ADI's project flow for `boards/pluto/<design>`, or for `apps/<design>/pluto` when `<design>` names an app. The first run also packages ADI's IP library inside the submodule. After that, only the project rebuilds.
+- **`build`** builds `boards/pluto/<design>`, or `apps/<design>/pluto` when `<design>` names an app. For a block design it runs ADI's project flow, whose first run also packages ADI's IP library inside the submodule; after that, only the project rebuilds.
 - **`load`** copies the bitstream to the device and runs [`fpga_load.sh`](fpga_load.sh) there.
   - First it unbinds every driver that touches the fabric. That includes `ad9361`, because the PS SPI and reset GPIO that reach the radio are routed through the PL.
   - Then it reprograms the FPGA through the kernel's FPGA manager and rebinds everything. Rebinding resets the AD9361, re-initializes it and retunes its LVDS interface against the new bitstream.
   - The result is lost on power cycle, when the flashed firmware's bitstream comes back.
+  - It also resets the XADC, so `xadc`'s `vrefp` and `voltage8` read 0 until the next boot. The other channels keep working.
+- **`sysid`** reads the [system ID registers](../../hdl/axi/axil_sysid/README.md) at `0x45000000`. ADI's design has none.
 - **`smoke`** (also run on its own) checks that the FPGA manager reports `operating`, the AD9361 IIO devices are probed, and a 16k-sample RX capture over DMA returns live samples.
 
-The kernel has no device-tree overlay support, so `load` suits designs that keep ADI's register map, or that reach new registers through `devmem` or UIO. A design that adds kernel drivers needs a firmware image with its device tree: use `fw`, then `ram`.
+The kernel has no device-tree overlay support, so `load` suits designs that keep ADI's register map, or that reach new registers through `devmem` or UIO. A design that adds kernel drivers needs a firmware image with its device tree: put the changes in `devicetree.dtsi` next to its `build.tcl` or `system_project.tcl` ([example](../../apps/pluto_modem/pluto/devicetree.dtsi)), then use `fw` and `ram`.
 
 ## Firmware images
 

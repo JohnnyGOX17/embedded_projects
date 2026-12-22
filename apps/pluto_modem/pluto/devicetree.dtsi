@@ -1,0 +1,10 @@
+/* Changes to the kernel's PLUTO device tree for this design; `just pluto fw` applies them. Nodes go by full path. */
+
+/* No x8 FIRs in the FPGA: with these flags, the drivers would accept sample rates that are 8 times too low */
+&{/fpga-axi@0/cf-ad9361-lpc@79020000} {
+	/delete-property/ adi,axi-decimation-core-available;
+};
+
+&{/fpga-axi@0/cf-ad9361-dds-core-lpc@79024000} {
+	/delete-property/ adi,axi-interpolation-core-available;
+};

@@ -1,0 +1,109 @@
+# axi_reg_slice: AXI Register Slices
+
+Pipeline stages that break long timing paths on an AXI4-Stream, AXI4-Lite or AXI4 bus. Every output, `ready` included, comes from a flop, and the bus still moves one beat per cycle with no bubbles. This is the "fully registered" mode of AMD's [AXI Register Slice](https://docs.amd.com/r/en-US/pg373-axi-register-slice/Introduction), and the only mode here.
+
+| | |
+| --- | --- |
+| RTL | [`axis_reg_slice.sv`](axis_reg_slice.sv), [`axil_reg_slice.sv`](axil_reg_slice.sv), [`axi4_reg_slice.sv`](axi4_reg_slice.sv), built from [`skid_buffer.sv`](../../common/skid_buffer.sv) |
+| Flat-port tops | `*_reg_slice_flat.sv`, for simulation and Vivado |
+| Bus definitions | [`axis_if.sv`](../axi_if/axis_if.sv), [`axil_if.sv`](../axi_if/axil_if.sv), [`axi4_if.sv`](../axi_if/axi4_if.sv), [`axi_assign.svh`](../axi_if/axi_assign.svh) |
+| Tests | [`test_axi_reg_slice.py`](test_axi_reg_slice.py) (cocotb) |
+| Synthesis | [`synth.toml`](synth.toml): results in [Synthesis](#synthesis) |
+
+## Skid buffer
+
+Registering `ready` means the sender learns of a stall one cycle late, and by then it has sent one more beat. A second register, `skid`, catches that beat:
+
+```mermaid
+flowchart LR
+    s[/"s_data"/] --> skid["skid register<br/>loads while s_ready"]
+    s --> mux{"s_ready?"}
+    skid --> mux
+    mux --> out["m_data register<br/>loads when m_ready or empty"]
+    out --> m[/"m_data"/]
+```
+
+The two handshake flops are the whole state:
+
+| `s_ready` | `m_valid` | Beats held | |
+| :---: | :---: | ---: | --- |
+| 0 | 0 | 0 | In reset, and for the first cycle after it |
+| 1 | 0 | 0 | Empty |
+| 1 | 1 | 1 | Streaming |
+| 0 | 1 | 2 | Stalled; `skid` is in use |
+
+Seen from outside, it is a 2-deep FIFO with 1 cycle of latency. AXI4 and AXI4-Lite use one per channel (AW, W, B, AR, R), so a read or write round trip gains 2 cycles.
+
+## Using the interfaces
+
+Declare a bus once and pass it from port to port:
+
+```systemverilog
+axis_if #(.DATA_W(64)) raw ();
+axis_if #(.DATA_W(64)) piped ();
+
+producer       u_src   (.clk, .rst, .m_axis(raw));
+axis_reg_slice u_slice (.clk, .rst, .s_axis(raw), .m_axis(piped));
+consumer       u_dst   (.clk, .rst, .s_axis(piped));
+```
+
+- **Modports:** `m` drives the bus, `s` receives it and `mon` only watches. A module's port is e.g. `axis_if.s s_axis`.
+- **Widths** are read from the port (`s_axis.DATA_W`), so blocks need no width parameters of their own. The slices refuse to elaborate if their two sides differ.
+- **Flat ports:** Verilator cannot take interface ports on the top module, so a top needs a flat wrapper. `` `AXIS_ASSIGN ``, `` `AXIL_ASSIGN `` and `` `AXI4_ASSIGN `` join a whole bus in one line, e.g. `` `AXIS_ASSIGN(bus., s_axis_) ``; see [`axi_assign.svh`](../axi_if/axi_assign.svh).
+- **`files.f`:** list `axi_assign.svh` along with the interfaces. The sim and synth runners add the directory of any `.svh` to the include path.
+
+## Interface
+
+| Interface | Parameters (default) |
+| --- | --- |
+| `axis_if` | `DATA_W` (8), `ID_W` (1), `DEST_W` (1), `USER_W` (1) |
+| `axil_if` | `ADDR_W` (32), `DATA_W` (32) |
+| `axi4_if` | `ADDR_W` (32), `DATA_W` (64), `ID_W` (1), `USER_W` (1, all channels) |
+
+| Port | Dir | Meaning |
+| --- | :---: | --- |
+| `clk` | in | Clock for both sides |
+| `rst` | in | Synchronous, active-high. Holds every `valid` and `ready` the slice drives low, and drops held beats, so reset both sides of the bus together |
+| `s_axis` / `s_axil` / `s_axi` | `.s` | From the manager |
+| `m_axis` / `m_axil` / `m_axi` | `.m` | To the subordinate |
+
+`axis_if` has no `tstrb`. Tie unused sidebands to constants (`tkeep` to all ones); in a full design Vivado then removes their flops.
+
+## Verification
+
+[`test_axi_reg_slice.py`](test_axi_reg_slice.py) runs on Verilator for `axis`, `axil` and `axi4`, on every channel at once with random payloads.
+- `random_stalls` passes 500 beats per channel at each of 5 traffic patterns, from full rate to random stalls on both sides. In every cycle `ready`, `valid` and the payload must equal the 2-deep FIFO model's, which covers latency, bubbles, order, and stability while stalled. Inputs change mid-cycle and no output may react, so there is no combinational path through the slice.
+- `reset_drops_held_beats` resets with both registers full and `valid` still high. The handshakes must be low during reset, and none of the old beats may come out afterwards.
+
+```
+just test-hdl axi_reg_slice   # all three buses
+just synth axi_reg_slice      # Vivado: refresh the section below
+```
+
+## Synthesis
+
+Intended mapping:
+- Flops only: two payload registers plus `s_ready` and `m_valid` per channel, i.e. 2 × payload width + 2. No SRLs, block RAM or DSP48.
+- One 2:1 mux LUT level in front of `m_data`. The worst path is `s_ready` fanning out to that mux, so it slows as the payload widens.
+
+[`synth.toml`](synth.toml) asserts the flop count and the absence of LUTRAM/SRL, BRAM and DSP48.
+
+<!-- synth:begin hash=a1cfc8fcfc70 -->
+<!-- Generated by `just synth axi_reg_slice`; edits between these markers are overwritten. -->
+
+Vivado 2025.1 · `xc7z010clg225-1` · out-of-context synth + place & route · target 250 MHz (`clk` 4.0 ns) · source hash `a1cfc8fcfc70`
+
+| Config | Parameters | Slice LUTs | LUTRAM/SRL | FFs | CARRY4 | BRAM tiles | DSPs | WNS (ns) | Fmax (MHz) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `axis` | `DATA_W=64 ID_W=1 DEST_W=1 USER_W=1` | 40 (0.23%) | 0 | 154 (0.44%) | 0 | 0 (0.00%) | 0 (0.00%) | +1.449 | 392 |
+| `axil` | `ADDR_W=32 DATA_W=32` | 83 (0.47%) | 0 | 294 (0.84%) | 0 | 0 (0.00%) | 0 (0.00%) | +1.397 | 384 |
+| `axi4` | `ADDR_W=32 DATA_W=64 ID_W=4 USER_W=1` | 153 (0.87%) | 0 | 580 (1.65%) | 0 | 0 (0.00%) | 0 (0.00%) | +1.226 | 360 |
+
+Hard blocks and worst setup path:
+
+- `axis`: no BRAM/DSP; path `u_slice/u_t/s_ready_reg/C` → `u_slice/u_t/m_data_reg[50]/D`, 1 logic levels
+- `axil`: no BRAM/DSP; path `u_slice/u_aw/s_ready_reg/C` → `u_slice/u_aw/m_data_reg[10]/D`, 1 logic levels
+- `axi4`: no BRAM/DSP; path `u_slice/u_r/s_ready_reg/C` → `u_slice/u_r/m_data_reg[28]/D`, 1 logic levels
+
+Fmax ≈ 1/(T − WNS) is a lower bound: place & route stops improving once the target is met. Only reg-to-reg paths are timed; ports have no I/O constraints.
+<!-- synth:end -->

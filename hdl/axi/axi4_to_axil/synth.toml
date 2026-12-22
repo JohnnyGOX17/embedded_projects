@@ -1,0 +1,14 @@
+# Vivado out-of-context synth + place & route for `just synth axi4_to_axil`; results go into README.md.
+# Schema: python/src/dsplib/synth.py. Part defaults to xc7z010clg225-1 (ADALM PLUTO).
+clock = "clk"
+period_ns = 8.0 # 125 MHz: the PLUTO's 100 MHz register bus, with margin
+
+[expect]
+RAMB18E1 = 0
+RAMB36E1 = 0
+DSP48E1 = 0
+
+[[config]]
+tag = "gp0"
+top = "axi4_to_axil_flat"
+parameters = { ADDR_W = 32, DATA_W = 32, ID_W = 12, USER_W = 1 }

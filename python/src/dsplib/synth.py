@@ -19,7 +19,7 @@ synth.toml keys (top level, any of which a [[config]] may override; `expect` mer
     period_ns     target clock period; timing must be met (WNS >= 0)
     allow_drc     DRC rules to tolerate out of FORBID_DRC
     max_critical_warnings   default 0
-[[config]] keys: tag, parameters (HDL generics), expect. `expect` maps an uppercase primitive
+[[config]] keys: tag, top (module, default the block name), parameters (HDL generics), expect. `expect` maps an uppercase primitive
 REF_NAME (DSP48E1, RAMB18E1, ...) or a lowercase utilization group (lut, lutram, ff, bram, dsp)
 to an exact count or a {min, max} range.
 """
@@ -36,7 +36,7 @@ import tomllib
 from collections import Counter
 from pathlib import Path
 
-from dsplib.blocks import REPO, hdl_dir, sources
+from dsplib.blocks import REPO, hdl_dir, include_dirs, sources
 
 TCL = REPO / "scripts" / "vivado" / "synth.tcl"
 DEFAULTS = {
@@ -130,6 +130,7 @@ def run_vivado(block: str, cfg: dict, synth_only: bool = False) -> Path:
                     _generic(k, v) for k, v in cfg.get("parameters", {}).items()
                 ),
                 "set sources " + _tcl_list(sources(block)),
+                "set include_dirs " + _tcl_list(include_dirs(block)),
                 "",
             ]
         )

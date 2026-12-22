@@ -5,7 +5,8 @@
 #
 #     vivado -mode batch -source synth.tcl -tclargs params.tcl
 #
-# params.tcl (written by dsplib.synth) sets: top part clock period generics sources impl.
+# params.tcl (written by dsplib.synth) sets: top part clock period generics sources
+# include_dirs impl.
 # Writes reports, a checkpoint and result.json into the current directory. This script only
 # drives Vivado and records what it built; pass/fail is decided in dsplib.synth.
 
@@ -23,6 +24,7 @@ read_verilog -sv $sources
 read_xdc clocks.xdc
 
 set synth_args [list -top $top -part $part -mode out_of_context]
+if {[llength $include_dirs]} { lappend synth_args -include_dirs $include_dirs }
 foreach g $generics { lappend synth_args -generic $g }
 synth_design {*}$synth_args
 
