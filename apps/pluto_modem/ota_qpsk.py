@@ -1,8 +1,8 @@
-"""Over-the-air check of a PLUTO with one antenna on TX and one on RX: `uv run python apps/pluto_modem/ota_qpsk.py`.
+"""Over-the-air check of a PLUTO with one antenna on TX and one on RX: `uv run python apps/pluto_modem/ota_qpsk.py [Msym/s [MHz]]`.
 
-Sends bursts of random QPSK (1 Msym/s, 0.75 ms on, 0.25 ms off) for about 2 s, and counts bit errors in 4 received ones.
+Sends bursts of random QPSK (2 Msym/s unless given, 75% on) for about 2 s, and counts bit errors in 4 received ones.
 The same data with the TX LO off must not be received: that rules out a digital path inside the chip.
-Plots what was sent and received to build/pluto/pluto_modem/ota_qpsk.png.
+Plots what was sent and received to build/pluto/pluto_modem/ota_qpsk_<Msym/s>M_bw<MHz>.png.
 It transmits, at 40 dB below full power, in the 902-928 MHz band, which is licence-free only in the Americas.
 """
 
@@ -17,13 +17,18 @@ from scipy.signal import resample, welch
 from test_pluto_modem import ROOT, N, loop_back, pluto
 
 LO = 915_000_000
-RATE = 4_000_000  # samples/s
-SPS = 4  # samples per symbol
-SYMBOLS = 768  # in a burst; the rest of the N samples is silence
+SPS = 2  # samples per symbol
+RATE = round(float(sys.argv[1] if len(sys.argv) > 1 else 2) * SPS * 1e6)  # samples/s
+# rf_bandwidth; above 20 MHz the PLUTO must run as an AD9364 (boards/pluto/README.md)
+BANDWIDTH = min(RATE, round(float(sys.argv[2] if len(sys.argv) > 2 else 26) * 1e6))
+SYMBOLS = 1536  # in a burst; the rest of the N samples is silence
 RX_GAIN = 40
-BETA = 0.35  # roll-off
+BETA = 0.25  # roll-off
 FULL_SCALE = 2048  # 12-bit samples
-PLOT = ROOT / "build/pluto/pluto_modem/ota_qpsk.png"
+PLOT = (
+    ROOT
+    / f"build/pluto/pluto_modem/ota_qpsk_{RATE / SPS / 1e6:g}M_bw{BANDWIDTH / 1e6:g}.png"
+)
 
 F = np.fft.fftfreq(N)
 # root-raised-cosine filter; TX repeats every N samples, so filtering and shifting by FFT is exact
@@ -67,8 +72,8 @@ def shift(x: np.ndarray, delay: float) -> np.ndarray:
 def receive(rx: np.ndarray, sym: np.ndarray, x: np.ndarray):
     """The symbols of one burst, its delay in samples and its gain. The known symbols only set those last two."""
     y = np.fft.ifft(np.fft.fft(rx) * RRC)
-    corr = resample(np.fft.ifft(np.fft.fft(y) * np.conj(np.fft.fft(x))), 16 * N)
-    delay = np.argmax(np.abs(corr)) / 16
+    corr = resample(np.fft.ifft(np.fft.fft(y) * np.conj(np.fft.fft(x))), 128 * N)
+    delay = np.argmax(np.abs(corr)) / 128
     got = shift(y, delay)[: SYMBOLS * SPS : SPS]
     gain = np.vdot(sym, got) / SYMBOLS
     return got / gain, delay, gain
@@ -91,7 +96,7 @@ def trial(name: str, tx: np.ndarray, sym: np.ndarray, x: np.ndarray):
 def plot(tx, rx, rx_off, sym, x, errors: int, evm: float) -> None:
     """Rows: sent, received. Columns: waveform, constellation, spectrum."""
     first = slice(0, 44 * SPS)  # shown of the waveform, with 4 symbols before the burst
-    t = np.arange(first.stop) / RATE * 1e6 - 4
+    t = np.arange(first.stop) / RATE * 1e6 - 4 * SPS / RATE * 1e6
     _, delay, gain = receive(rx[:N], sym, x)
     aligned = shift(rx[:N], delay) * np.exp(-1j * np.angle(gain))
     rows = [
@@ -102,7 +107,7 @@ def plot(tx, rx, rx_off, sym, x, errors: int, evm: float) -> None:
     with mpl.rc_context(style):
         fig = Figure(figsize=(13, 7.5))
         fig.suptitle(
-            f"Over-the-air QPSK at {LO / 1e6:g} MHz, 1 Msym/s  ·  EVM {100 * evm:.1f} %, {errors} bit errors in "
+            f"Over-the-air QPSK at {LO / 1e6:g} MHz, {RATE / SPS / 1e6:g} Msym/s  ·  EVM {100 * evm:.1f} %, {errors} bit errors in "
             f"{8 * SYMBOLS}  ·  {datetime.now():%Y-%m-%d %H:%M}",
             x=0.01,
             ha="left",
@@ -181,7 +186,7 @@ def main() -> int:
     saved = dict(zip(SETTINGS, get(SETTINGS.values()), strict=True))
     try:
         put(tx_gain=-40, rate=RATE)
-        put(tx_lo=LO, rx_lo=LO, tx_bw=RATE, rx_bw=RATE)
+        put(tx_lo=LO, rx_lo=LO, tx_bw=BANDWIDTH, rx_bw=BANDWIDTH)
         put(rx_gain_mode="manual", rx_gain=RX_GAIN, tx_lo_off=1)
         off, _, rx_off = trial("TX LO off", tx, sym, x)
         put(tx_lo_off=0)

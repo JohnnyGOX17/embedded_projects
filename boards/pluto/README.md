@@ -119,8 +119,9 @@ The Zynq BootROM loads the FSBL from `mtd0`; the FSBL sets up the PS and DDR and
 
 - checks the FIT configuration's RSA-2048/SHA-256 signature against the public key `boot` writes into its device tree, and refuses any image that isn't signed by it (ADI's official images included);
 - applies ADI's per-board device-tree fixups (AD936x reference clock, 1r1t/2r2t mode) after that check, on bootm's copy of the device tree;
-- uses its own env version, so on first boot it replaces any saved ADI env with its own defaults (writes `mtd1`).
-  Settings saved in that env are lost with it, e.g. `usb_ethernet_mode=ncm` (the default is RNDIS): set them again with `fw_setenv`.
+- by default starts both CPU cores (`maxcpus=2`; `max_cpus` does nothing) and runs the AD9363 as an AD9364 (`attr_name=compatible`, `attr_val=ad9364`), which lifts the driver's 20 MHz `rf_bandwidth` limit. A PLUTO whose U-Boot was built before 2026-12-23 needs these set with `fw_setenv`;
+- uses its own env version, so on first boot it replaces any saved ADI env with its own defaults (writes `mtd1`), as `flash-boot` does every time.
+  Settings saved in that env are lost with it: set them again with `fw_setenv`. Ours is `usb_ethernet_mode=ncm` (the default is RNDIS).
 
 The FSBL is Xilinx's Zynq FSBL from Vitis 2025.1, copied into `boot/fsbl/` to edit freely. `boot` builds it with `FSBL_DEBUG_INFO`, so it reports each boot stage on the console. The first run generates the BSP from the design's XSA (about a minute); after that an FSBL edit rebuilds in about 30 s. Delete `build/pluto/boot/ws` after changing the PS configuration.
 

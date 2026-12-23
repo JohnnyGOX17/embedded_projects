@@ -81,7 +81,7 @@ foreach c [get_cells -quiet -hier -filter {IS_PRIMITIVE && PRIMITIVE_LEVEL != IN
 }
 
 # Hard-block configuration: evidence a block mapped as intended, not just that it used one.
-set dsp_props {AREG BREG CREG MREG PREG USE_MULT USE_DPORT}
+set dsp_props {AREG BREG CREG MREG PREG USE_MULT USE_DPORT USE_PATTERN_DETECT}
 set bram_props {RAM_MODE READ_WIDTH_A READ_WIDTH_B DOA_REG DOB_REG}
 set hard {}
 foreach c [get_cells -quiet -hier -filter {REF_NAME =~ DSP48* || REF_NAME =~ RAMB*}] {

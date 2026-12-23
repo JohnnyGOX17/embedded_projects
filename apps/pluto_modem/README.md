@@ -1,6 +1,6 @@
 # pluto_modem
 
-An OTA modem on the ADALM PLUTO. **Status: experiment.** There is no modem yet: this is the radio alone, written from scratch in RTL as the base to add DSP to.
+An OTA modem on the ADALM PLUTO. **Status: experiment.** There is no modem yet: this is the radio alone, written from scratch in RTL as the base to add DSP to. The plan for the modem is in [BLOCK_ROADMAP.md](../../BLOCK_ROADMAP.md#3-goal-1-full-band-qpsk-modem-on-the-pluto).
 
 It is a much simplified shell of ADI's v0.40 design ([`boards/pluto/base`](../../boards/pluto/base)), without a block design. The blocks it keeps are at ADI's addresses and interrupts, so our kernel and IIO work with it. It adds a [system ID](../../hdl/axi/axil_sysid/README.md).
 
@@ -104,10 +104,11 @@ The loopback test gives the same results on ADI's design.
 
 ### Over the air
 
-[`ota_qpsk.py`](ota_qpsk.py) needs an antenna on TX and one on RX, and **transmits**: random QPSK bursts at 915 MHz, 40 dB below full power, for about 2 s. The 902-928 MHz band is licence-free only in the Americas; change `LO` elsewhere.
+[`ota_qpsk.py`](ota_qpsk.py) needs an antenna on TX and one on RX, and **transmits**: random QPSK bursts at 915 MHz, 40 dB below full power, for about 2 s. The symbol rate is 2 Msym/s unless you give another, up to 20: that signal is 25 MHz wide and fills most of the band. The 902-928 MHz band is licence-free only in the Americas; change `LO` elsewhere.
 
 ```sh
-uv run python apps/pluto_modem/ota_qpsk.py
+uv run python apps/pluto_modem/ota_qpsk.py      # 2 Msym/s
+uv run python apps/pluto_modem/ota_qpsk.py 20   # full band, rf_bandwidth 26 MHz; add 20 for the AD9363's own limit
 ```
 
-It passes if 4 bursts arrive without bit errors, and nothing arrives with the TX LO off. It puts the radio's settings back afterwards, and plots the waveform, constellation and spectrum of both sides to `build/pluto/pluto_modem/ota_qpsk.png`. To see how much of the signal comes through the antennas, unscrew the RX one and compare the RX level.
+It passes if 4 bursts arrive without bit errors, and nothing arrives with the TX LO off. It puts the radio's settings back afterwards, and plots the waveform, constellation and spectrum of both sides to `build/pluto/pluto_modem/ota_qpsk_<Msym/s>M_bw<MHz>.png`. To see how much of the signal comes through the antennas, unscrew the RX one and compare the RX level.
