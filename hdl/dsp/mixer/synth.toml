@@ -1,0 +1,40 @@
+# Vivado out-of-context synth + place & route for `just synth mixer`; results go into README.md.
+# Schema: python/src/dsplib/synth.py. Part defaults to xc7z010clg225-1 (ADALM PLUTO).
+clock = "clk"
+period_ns = 4.0 # 250 MHz: covers the AD936x LVDS data clock (<= 245.76 MHz)
+
+# Every config: the NCO's ROM is one RAMB18 and each multiply is one DSP48E1, rounding included.
+# LUT/FF ceilings are ~20% over the Vivado 2025.1 baseline, to absorb tool-version drift.
+[expect]
+RAMB18E1 = 1
+RAMB36E1 = 0
+
+[[config]]
+tag = "down_m4" # same tags as test_mixer.py
+parameters = { DOWN = 1, REAL_ONLY = 0, NUM_MULT = 4, IN_W = 16, OUT_W = 17, DITHER = 0 }
+expect = { DSP48E1 = 4, lut = { max = 112 }, ff = { max = 256 } }
+
+[[config]]
+tag = "down_m3"
+parameters = { DOWN = 1, REAL_ONLY = 0, NUM_MULT = 3, IN_W = 16, OUT_W = 17, DITHER = 1 }
+expect = { DSP48E1 = 3, lut = { max = 148 }, ff = { max = 375 } }
+
+[[config]]
+tag = "up_m4"
+parameters = { DOWN = 0, REAL_ONLY = 0, NUM_MULT = 4, IN_W = 16, OUT_W = 17, DITHER = 1 }
+expect = { DSP48E1 = 4, lut = { max = 138 }, ff = { max = 295 } }
+
+[[config]]
+tag = "up_m3"
+parameters = { DOWN = 0, REAL_ONLY = 0, NUM_MULT = 3, IN_W = 16, OUT_W = 17, DITHER = 0 }
+expect = { DSP48E1 = 3, lut = { max = 122 }, ff = { max = 355 } }
+
+[[config]]
+tag = "up_real"
+parameters = { DOWN = 0, REAL_ONLY = 1, NUM_MULT = 4, IN_W = 16, OUT_W = 17, DITHER = 0 }
+expect = { DSP48E1 = 2, lut = { max = 110 }, ff = { max = 218 } }
+
+[[config]]
+tag = "down_12in"
+parameters = { DOWN = 1, REAL_ONLY = 0, NUM_MULT = 4, IN_W = 12, OUT_W = 16, DITHER = 0 }
+expect = { DSP48E1 = 4, lut = { max = 112 }, ff = { max = 227 } }
