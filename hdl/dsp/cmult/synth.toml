@@ -1,0 +1,36 @@
+# Vivado out-of-context synth + place & route for `just synth cmult`; results go into README.md.
+# Schema: python/src/dsplib/synth.py. Part defaults to xc7z010clg225-1 (ADALM PLUTO).
+clock = "clk"
+period_ns = 4.0 # 250 MHz: covers the AD936x LVDS data clock (<= 245.76 MHz)
+
+# Every config: one DSP48E1 per multiply, rounding included. The LUT ceilings are tight on purpose:
+# one LUT per output clears a tie's LSB, and a tie comparison that missed the DSP48's pattern
+# detector would exceed them. FF ceilings are ~20% over the Vivado 2025.1 baseline.
+[expect]
+RAMB18E1 = 0
+RAMB36E1 = 0
+
+[[config]]
+tag = "m4" # same tags as test_cmult.py
+parameters = { A_W = 16, B_W = 16, SHIFT = 15, NUM_MULT = 4, CONJ_B = 0, REAL_ONLY = 0 }
+expect = { DSP48E1 = 4, lut = { max = 4 }, ff = { max = 6 } }
+
+[[config]]
+tag = "m3"
+parameters = { A_W = 16, B_W = 16, SHIFT = 15, NUM_MULT = 3, CONJ_B = 0, REAL_ONLY = 0 }
+expect = { DSP48E1 = 3, lut = { max = 4 }, ff = { max = 160 } }
+
+[[config]]
+tag = "real"
+parameters = { A_W = 16, B_W = 16, SHIFT = 15, NUM_MULT = 4, CONJ_B = 0, REAL_ONLY = 1 }
+expect = { DSP48E1 = 2, lut = { max = 2 }, ff = { max = 6 } }
+
+[[config]]
+tag = "m4_wide" # the widest operands that still take one DSP48E1 per multiply
+parameters = { A_W = 25, B_W = 18, SHIFT = 17, NUM_MULT = 4, CONJ_B = 0, REAL_ONLY = 0 }
+expect = { DSP48E1 = 4, lut = { max = 4 }, ff = { max = 6 } }
+
+[[config]]
+tag = "m3_wide"
+parameters = { A_W = 18, B_W = 18, SHIFT = 17, NUM_MULT = 3, CONJ_B = 0, REAL_ONLY = 0 }
+expect = { DSP48E1 = 3, lut = { max = 4 }, ff = { max = 180 } }
